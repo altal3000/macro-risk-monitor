@@ -115,11 +115,12 @@ def fetch_gpr() -> pd.DataFrame:
 # --- Ingest data ---
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
-    parser.add_argument("--backfill", action="store_true", help="Pull full history")
+    # Rolling features need 60+ trading days, so a few days of prices is never enough
+    parser.add_argument("--period", default="max", help="yfinance history to pull")
     args = parser.parse_args()
 
-    period = "max" if args.backfill else "5d"
-    logger.info(f"Starting ingest — {TODAY} (backfill={args.backfill})")
+    period = args.period
+    logger.info(f"Starting ingest — {TODAY} (period={period})")
 
     df_yf = fetch_yfinance(period=period)
     save_to_s3(df_yf, "yfinance")

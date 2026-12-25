@@ -112,7 +112,8 @@ def check_warnings(df: pd.DataFrame) -> list:
 # Quality score
 def compute_quality_score(warnings: list) -> float:
     score = 1.0 - (len(warnings) * 0.1)
-    return max(0.0, score)
+    # Used as a training sample weight — all-zero weights crash IsolationForest
+    return max(0.1, score)
 
 # Main gate
 def run_gate(df: pd.DataFrame, failures: list, warnings: list) -> pd.DataFrame:

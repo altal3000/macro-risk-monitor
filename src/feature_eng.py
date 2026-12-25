@@ -16,6 +16,7 @@ logger = logging.getLogger(__name__)
 S3_BUCKET = "macro-risk-monitor"
 s3 = boto3.client("s3")
 TODAY = datetime.today().strftime("%Y-%m-%d")
+MIN_PRICE_ROWS = 120  # 60-day rolling windows plus margin
 
 # --- S3 read helper ---
 def read_from_s3(source: str) -> pd.DataFrame:
@@ -33,7 +34,8 @@ def read_from_s3(source: str) -> pd.DataFrame:
 # --- Compute the price features ---
 def compute_price_features(df_yf: pd.DataFrame, df_fred: pd.DataFrame) -> pd.DataFrame:
     f = pd.DataFrame(index=df_yf.index)
-    prices = df_yf.clip(lower=1e-6)
+    # Carry prices over holiday gaps — a single NaN would blank a whole rolling window
+    prices = df_yf.ffill(limit=5).clip(lower=1e-6)
 
     # Brent: yfinance BZ=F for recent data, FRED DCOILBRENTEU for historical
     brent_yf   = prices["BZ=F"].where(prices["BZ=F"] > 1e-6)
@@ -134,9 +136,10 @@ if __name__ == "__main__":
     df_fred = read_from_s3("fred")
     df_gpr  = read_from_s3("gpr")
 
-    # If FRED failed — preserve existing features and exit cleanly
-    if df_fred.empty:
-        logger.warning("FRED data unavailable — preserving existing features window")
+    # If FRED or prices failed — preserve existing features and exit cleanly
+    if df_fred.empty or len(df_yf) < MIN_PRICE_ROWS:
+        logger.warning(f"Source data unavailable (FRED rows: {len(df_fred)}, price rows: {len(df_yf)}) "
+                       "— preserving existing features window")
         existing = load_existing_features()
         if not existing.empty:
             existing.to_parquet("/tmp/features_window.parquet")
@@ -153,16 +156,11 @@ if __name__ == "__main__":
 
     features = align_features(price_f, macro_f, geo_f, days_stale, is_stale)
 
-    # Merge with existing — only append new dates, never overwrite
+    # Merge with existing — recomputed values win, existing fills what sources no longer provide
     existing = load_existing_features()
     if not existing.empty:
-        new_dates = features.index.difference(existing.index)
-        if len(new_dates) > 0:
-            features = pd.concat([existing, features.loc[new_dates]]).sort_index()
-            logger.info(f"Merged features: {features.shape}")
-        else:
-            features = existing.copy()
-            logger.info("No new dates — using existing features")
+        features = features.combine_first(existing)[features.columns]
+        logger.info(f"Merged features: {features.shape}")
 
     features.to_parquet("/tmp/features_window.parquet")
     s3.upload_file("/tmp/features_window.parquet", S3_BUCKET, "features/features_window.parquet")
