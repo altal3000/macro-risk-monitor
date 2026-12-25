@@ -91,7 +91,7 @@ The 5-year window is grounded in geopolitical policy cycles: within 5 years, a U
 ## Known limitations and future development
 
 **Current limitations:**
-- Geopolitical risk index (AI-GPR) has a publication lag — the fallback mechanism partially compensates but recent geopolitical events may be underrepresented in the score.
+- Geopolitical risk index (AI-GPR) has a publication lag — missing days are estimated by fading from the last published week toward the 1-year average, so geopolitical events since the last publication are not reflected in the score.
 - Training window starts in 2007, bounded by OVX inception — the 2008 crisis is less well-represented in volatility features than later crises
 - Change points are detected on the full history, so past scores benefit from hindsight that live scores do not have
 - Change point detection has a 25% weight in the anomaly score but cannot be decomposed to individual feature contributions

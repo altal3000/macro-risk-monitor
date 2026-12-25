@@ -46,7 +46,7 @@ ROLLING_WINDOWS = {
     "1y":  252,
     "qtr": 63
 }
-STATIC_THRESHOLD = 3.05  # 95th percentile of scores, 2008-2026
+STATIC_THRESHOLD = 3.03  # 95th percentile of scores, 2008-2026
 ROLLING_PERCENTILE = 0.95
 CHANGEPOINT_HALFLIFE = 20  # trading days for a regime shift to lose half its weight
 

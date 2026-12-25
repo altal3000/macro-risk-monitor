@@ -92,7 +92,7 @@ def check_warnings(df: pd.DataFrame) -> list:
     # GPR staleness
     gpr_days_stale = int(df["gpr_days_stale"].iloc[-1])
     if gpr_days_stale > 10:
-        warnings.append(f"GPR_STALE: {gpr_days_stale} days stale — OVX fallback active")
+        warnings.append(f"GPR_STALE: {gpr_days_stale} days stale — recent values estimated")
 
     # Null threshold — any feature column > 5% null in last 60 rows
     recent = df.iloc[-60:]

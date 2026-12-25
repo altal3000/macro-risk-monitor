@@ -312,8 +312,8 @@ with st.expander("Anomaly log", expanded=False):
     )
     st.markdown(
         "<div style='color:#999;font-size:0.75rem;margin-top:4px'>"
-        "Anomaly scores above 3.05 indicate historically anomalous conditions. "
-        "The scale has no upper bound — the highest recorded value was 7.2 during the COVID-19 oil crash in March 2020."
+        "Anomaly scores above 3.03 indicate historically anomalous conditions. "
+        "The scale has no upper bound — the highest recorded value was 7.0 during the COVID-19 oil crash in March 2020."
         "</div>",
         unsafe_allow_html=True
     )
@@ -324,7 +324,7 @@ with st.expander("Methodology", expanded=False):
 The Macro Risk Monitor analyses daily energy market conditions across 19 signals spanning 
 oil and gas prices, equity markets, macroeconomic indicators, and geopolitical risk. 
 Each day, the system produces an anomaly score reflecting how unusual current conditions 
-are relative to history. Scores above 3.05 indicate historically anomalous conditions. 
+are relative to history. Scores above 3.03 indicate historically anomalous conditions. 
 The top drivers panel identifies which signals are contributing most to today's score, 
 covering 75% of the total explanation. The percentile gauges show how today's score ranks 
 relative to four time windows, each grounded in a distinct policy cycle: the current quarter, 
