@@ -107,6 +107,17 @@ The 5-year window is grounded in geopolitical policy cycles: within 5 years, a U
 
 ---
 
+## Tests
+
+```bash
+pip install -r requirements-dev.txt
+python -m pytest tests
+```
+
+Tests use synthetic data and never touch S3. GitHub Actions runs them on every push to `main`.
+
+---
+
 ## References
 
 Iacoviello, M. and Tong, J. (2026). "The AI-GPR Index: Measuring Geopolitical Risk using Artificial Intelligence." Working Paper, Federal Reserve Board of Governors.
