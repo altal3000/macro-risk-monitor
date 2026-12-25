@@ -14,7 +14,8 @@ Each trading day, the pipeline:
 1. Ingests fresh data from three sources — energy prices (yfinance), macroeconomic indicators (FRED), geopolitical risk index (AI-GPR)
 2. Engineers 19 features across price, macro, and geopolitical signal blocks
 3. Combines three signals into a daily anomaly score
-4. Stores results and serves them through an interactive dashboard
+4. Rescores the previous 3 trading days, because Yahoo sometimes corrects prices after the first run
+5. Stores results and serves them through an interactive dashboard
 
 The dashboard answers one question: **is today's energy market environment unusual, and if so, why?**
 

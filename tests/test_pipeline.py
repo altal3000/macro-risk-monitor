@@ -84,7 +84,8 @@ def store(tmp_path_factory):
         mp.setenv("MLFLOW_TRACKING_URI", f"sqlite:///{work}/mlflow.db")
         mp.chdir(work)
         write_past_scores(root)
-        for script, args in [("feature_eng", []), ("validate", []), ("backfill", ["--start", REPLAY_START, "--workers", "1"]), ("train_score", [])]:
+        for script, args in [("feature_eng", []), ("validate", []), ("backfill", ["--start", REPLAY_START, "--workers", "1"]),
+                             ("backfill", ["--recent", "3", "--workers", "1"]), ("train_score", [])]:
             mp.setattr(sys, "argv", [script, *args])
             runpy.run_path(str(SRC / f"{script}.py"), run_name="__main__")
         yield root

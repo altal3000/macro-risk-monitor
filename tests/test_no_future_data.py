@@ -55,7 +55,7 @@ def test_thresholds_only_look_back():
         pd.testing.assert_frame_equal(x.iloc[:400], y.iloc[:400])
 
 
-def test_replay_keeps_earlier_scores(tmp_path, monkeypatch):
+def test_replay_changes_only_its_own_days(tmp_path, monkeypatch):
     monkeypatch.setattr(ts, "DB_PATH", str(tmp_path / "x.duckdb"))
 
     def result(day, score):
@@ -64,10 +64,26 @@ def test_replay_keeps_earlier_scores(tmp_path, monkeypatch):
 
     con = ts.setup_duckdb()
     bf.store(con, [result("2025-01-02", 1.0), result("2025-01-03", 2.0)])
+    bf.store(con, [result("2025-01-06", 3.0)])
     bf.store(con, [result("2025-01-03", 5.0)])
     rows = con.execute("SELECT risk_score FROM risk_scores ORDER BY date").fetchall()
     con.close()
-    assert rows == [(1.0,), (5.0,)]
+    assert rows == [(1.0,), (5.0,), (3.0,)]
+
+
+def test_recent_days_stop_before_the_last_day():
+    idx = pd.bdate_range("2025-01-01", periods=200)
+    assert list(bf.select_days(idx, recent=3)) == list(idx[-4:-1])
+    assert len(bf.select_days(idx)) == 200 - bf.MIN_HISTORY
+
+
+def test_corrected_price_changes_only_days_from_then_on(history):
+    df, gpr = history
+    fixed = df.copy()
+    fixed.loc[df.index[300], "ng_ret_1d"] = 8.0
+    score = lambda data, i: bf.score_as_of(df.index[i], data, gpr)["risk_score"]
+    assert score(fixed, 299) == score(df, 299)
+    assert score(fixed, 300) > score(df, 300)
 
 
 def test_fast_change_point_cost_matches_ruptures():

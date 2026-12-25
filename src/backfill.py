@@ -49,30 +49,37 @@ def score_as_of(day: pd.Timestamp, df: pd.DataFrame, gpr: pd.DataFrame) -> dict:
     return result
 
 
-# --- Store replayed days, keeping earlier rows ---
+# --- Store replayed days, keeping all other rows ---
 def store(con, results: list) -> None:
     results = sorted(results, key=lambda r: r["date"])
     start   = results[0]["date"]
     scores  = pd.Series({r["date"]: r["risk_score"] for r in results})
     flags, thresholds = ts.compute_anomaly_flags(ts.with_past_scores(con, scores))
 
-    con.execute("DELETE FROM risk_scores WHERE date >= ?", [start.date()])
+    con.execute("DELETE FROM risk_scores WHERE date BETWEEN ? AND ?", [start.date(), results[-1]["date"].date()])
     for r in results:
         ts.write_record(con, r, flags.loc[r["date"]], thresholds.loc[r["date"]],
                         quality_flags="", gpr_is_stale=r["gpr_is_stale"], model_version=f"replay-{ts.TODAY}")
 
 
+# --- Days to replay ---
+def select_days(index: pd.DatetimeIndex, start: str = None, recent: int = None) -> pd.DatetimeIndex:
+    days = index[MIN_HISTORY:]
+    if recent:
+        return days[-recent - 1:-1]  # the last day itself is scored by train_score.py
+    return days[days >= start] if start else days
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--start", help="First day to replay (default: all history, which is slow)")
+    parser.add_argument("--recent", type=int, help="Replay only the N days before the last one, to pick up corrected prices")
     parser.add_argument("--workers", type=int, default=2)
     args = parser.parse_args()
 
     df      = ts.load_features().dropna(subset=ts.ALL_FEATURES)
     gpr, *_ = fe.compute_geo_features(raw := fe.read_from_s3("gpr"), raw.index.max())
-    days    = df.index[MIN_HISTORY:]
-    if args.start:
-        days = days[days >= args.start]
+    days    = select_days(df.index, args.start, args.recent)
     logger.info(f"Replaying {len(days)} days")
 
     job = partial(score_as_of, df=df, gpr=gpr)
@@ -84,7 +91,7 @@ if __name__ == "__main__":
     logging.disable(logging.NOTSET)
 
     con = ts.open_scores_db()
-    if not args.start:
+    if not (args.start or args.recent):
         con.execute("DELETE FROM risk_scores")
     store(con, results)
     con.close()
