@@ -1,6 +1,6 @@
 # Macro Risk Monitor
 
-Daily anomaly detection for energy markets. Monitors 21 signals across oil and gas prices, equity markets, macroeconomic indicators, and geopolitical risk to detect unusual market conditions as they emerge.
+Daily anomaly detection for energy markets. Monitors 19 signals across oil and gas prices, equity markets, macroeconomic indicators, and geopolitical risk to detect unusual market conditions as they emerge.
 
 **[Live Dashboard →](https://macro-risk-monitor.streamlit.app/)**
 
@@ -12,7 +12,7 @@ Daily anomaly detection for energy markets. Monitors 21 signals across oil and g
 
 Each trading day, the pipeline:
 1. Ingests fresh data from three sources — energy prices (yfinance), macroeconomic indicators (FRED), geopolitical risk index (AI-GPR)
-2. Engineers 21 features across price, macro, and geopolitical signal blocks
+2. Engineers 19 features across price, macro, and geopolitical signal blocks
 3. Combines three signals into a daily anomaly score
 4. Stores results and serves them through an interactive dashboard
 
@@ -30,7 +30,7 @@ Three complementary signals, each detecting a different type of anomaly:
 | Rolling z-score | Statistical signal | Univariate distributional deviations |
 | Change point (ruptures) | Algorithmic signal | Regime shifts over time |
 
-Scores are combined into a single daily anomaly score using fixed weights (0.4 / 0.35 / 0.25). Only IsolationForest has learnable parameters — z-score and change point are deterministic signal processors applied consistently each day.
+Scores are combined into a single daily anomaly score using fixed weights (0.4 / 0.35 / 0.25), after rescaling each signal to unit variance so the weights reflect real influence. Only completed NYSE trading days are scored. A detected regime shift fades with a 20-trading-day half-life. Only IsolationForest has learnable parameters — z-score and change point are deterministic signal processors applied consistently each day.
 
 Feature attribution covers 75% of the score — the IsolationForest component via SHAP TreeExplainer, and the z-score component via per-feature statistical deviation. The remaining 25% from change point detection is not decomposable to individual feature contributions.
 
@@ -93,7 +93,8 @@ The 5-year window is grounded in geopolitical policy cycles: within 5 years, a U
 **Current limitations:**
 - Geopolitical risk index (AI-GPR) has a publication lag — the fallback mechanism partially compensates but recent geopolitical events may be underrepresented in the score.
 - Training window starts in 2007, bounded by OVX inception — the 2008 crisis is less well-represented in volatility features than later crises
-- Change point detection contributes 25% of the anomaly score but cannot be decomposed to individual feature contributions
+- Change points are detected on the full history, so past scores benefit from hindsight that live scores do not have
+- Change point detection has a 25% weight in the anomaly score but cannot be decomposed to individual feature contributions
 - The model is retrained daily on the full window — there is no concept drift detection or model versioning beyond MLflow logging
 
 **Planned improvements:**

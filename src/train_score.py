@@ -46,8 +46,9 @@ ROLLING_WINDOWS = {
     "1y":  252,
     "qtr": 63
 }
-STATIC_THRESHOLD = 1.53
+STATIC_THRESHOLD = 3.05  # 95th percentile of scores, 2008-2026
 ROLLING_PERCENTILE = 0.95
+CHANGEPOINT_HALFLIFE = 20  # trading days for a regime shift to lose half its weight
 
 # --- Load features ---
 def load_features() -> pd.DataFrame:
@@ -55,6 +56,10 @@ def load_features() -> pd.DataFrame:
     df = pd.read_parquet("/tmp/features_window.parquet")
     df.index = pd.to_datetime(df.index)
     df = df.ffill()
+
+    # Completed NYSE sessions only — weekends and holidays are just repeated values
+    cal = xcals.get_calendar("XNYS", start="2007-01-01")
+    df = df[df.index.isin(cal.sessions_in_range(cal.first_session, LAST_TRADING_DAY))]
     logger.info(f"Loaded features: {df.shape}")
     return df
 
@@ -109,6 +114,7 @@ def compute_zscore_signal(df: pd.DataFrame, window: int = 60) -> pd.Series:
     return scores_norm
 
 # --- Change point ---
+# Share of features with a regime shift, fading over the following weeks
 def compute_changepoint_signal(df: pd.DataFrame, penalty: int = 10) -> pd.Series:
     scores = pd.Series(0.0, index=df.index)
     weekly = df[ALL_FEATURES].resample("W").last().dropna()
@@ -120,14 +126,25 @@ def compute_changepoint_signal(df: pd.DataFrame, penalty: int = 10) -> pd.Series
             breakpoints = algo.predict(pen=penalty)
             for bp in breakpoints[:-1]:
                 if bp < len(weekly):
-                    weekly_date = weekly.index[bp]
-                    scores.loc[weekly_date] += 1
+                    # Weeks are labelled by Sunday — use the last trading day of that week
+                    pos = df.index.searchsorted(weekly.index[bp], side="right") - 1
+                    scores.iloc[pos] += 1
         except Exception:
             continue
 
+    decay = 0.5 ** (1 / CHANGEPOINT_HALFLIFE)
+    scores = scores.ewm(alpha=1 - decay, adjust=False).mean() / (1 - decay)
     scores_norm = scores / len(ALL_FEATURES)
     logger.info("Change point signal computed")
     return scores_norm
+
+# --- Common scale ---
+# Unit variance, starting at zero — so ensemble weights reflect real influence
+def to_common_scale(scores: pd.Series) -> pd.Series:
+    std = scores.std()
+    if not std > 0:
+        return scores * 0.0
+    return (scores - scores.min()) / std
 
 # --- Ensemble ---
 def ensemble(
@@ -140,8 +157,9 @@ def ensemble(
 ) -> pd.Series:
 
     idx = scores_if.index
-    scores_z  = scores_z.reindex(idx).fillna(0)
-    scores_cp = scores_cp.reindex(idx).fillna(0)
+    scores_if = to_common_scale(scores_if)
+    scores_z  = to_common_scale(scores_z.reindex(idx)).fillna(0)
+    scores_cp = to_common_scale(scores_cp.reindex(idx)).fillna(0)
 
     risk_score = w_if * scores_if + w_z * scores_z + w_cp * scores_cp
     logger.info(f"Ensemble: mean={risk_score.mean():.3f}")
@@ -313,6 +331,11 @@ if __name__ == "__main__":
         if args.backfill:
             logger.info("Backfilling all historical scores...")
             last_td = pd.Timestamp(LAST_TRADING_DAY)
+            # Drop rows for days that are no longer scored (weekends, holidays)
+            scored = pd.DataFrame({"date": df_train.index.date})
+            con.register("scored", scored)
+            con.execute("DELETE FROM risk_scores WHERE date NOT IN (SELECT date FROM scored)")
+            con.unregister("scored")
             for date in df_train.index:
                 if date > last_td:
                     continue
