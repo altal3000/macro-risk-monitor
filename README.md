@@ -44,29 +44,48 @@ The 5-year window is grounded in geopolitical policy cycles: within 5 years, a U
 
 ---
 
-## Tested against known crises
+## How it was tested
 
-History was replayed day by day, scoring each day only with data published by then. The table shows whether the risk level crossed its threshold within the first 10 trading days.
+**Replay.** Every day since May 2008 was scored again using only data published by that day, with a model fitted only on earlier data and publication delays simulated. This matters: scoring the past with a model that has already seen the future makes any monitor look better than it is.
 
-| Event | 1-year view | Quarter view |
+**Known crises.** The table shows the first trading day, out of 10, on which the risk level crossed its threshold. Events are grouped by how much oil prices really moved, not by the risk score, because a local event that barely touched energy markets should not count as a miss.
+
+| Event | Impact on oil | Brent move | 1-year view | Quarter view |
+|---|---|---|---|---|
+| 2026 US-Israel strikes on Iran | Major | 42% | day 1 | day 1 |
+| 2022 Russia-Ukraine invasion | Major | 32% | day 4 | day 7 |
+| 2020 COVID crash | Major | 29% | day 1 | day 1 |
+| 2021 Omicron | Major | 19% | day 1 | day 1 |
+| 2025 Tariff shock | Major | 19% | day 1 | day 1 |
+| 2019 Abqaiq drone attack | Major | 15% | day 1 | day 1 |
+| 2011 Arab Spring (Libya) | Major | 13% | day 1 | day 1 |
+| 2010 Flash Crash | Medium | 12% | day 1 | day 1 |
+| 2023 SVB collapse | Medium | 12% | day 2 | day 1 |
+| 2008 Lehman collapse | Medium | 9% | — | day 1 |
+| 2023 Hamas attack | Minor | 9% | day 1 | day 1 |
+| 2011 US debt downgrade | Minor | 5% | day 1 | day 1 |
+| 2024 Iran-Israel escalation | Minor | 4% | day 1 | day 1 |
+
+Major means the 10-day oil move was in the top 10% since 2007, medium the top 25%. The 2008 event falls before the 1-year view has enough history.
+
+**False alarms.** Of 334 calm 10-day periods, 24% crossed the 1-year threshold and 43% the quarter one. The thresholds mark the top 5% of days by design, so a crossing means unusual conditions, not necessarily a crisis.
+
+**Against a simple rule.** Compared with only watching the weekly WTI move, at the same share of calm periods flagged:
+
+| Calm periods flagged | Risk score: major / other crises | Weekly WTI move: major / other crises |
 |---|---|---|
-| 2008 Lehman collapse | — | ✓ |
-| 2010 Flash Crash | ✓ | ✓ |
-| 2011 Arab Spring (Libya) | ✓ | ✓ |
-| 2011 US debt downgrade | ✓ | ✓ |
-| 2019 Abqaiq drone attack | ✓ | ✓ |
-| 2020 COVID crash | ✓ | ✓ |
-| 2021 Omicron | ✓ | ✓ |
-| 2022 Russia-Ukraine invasion | ✓ | ✓ |
-| 2023 SVB collapse | ✓ | ✓ |
-| 2023 Hamas attack | ✓ | ✓ |
-| 2024 Iran-Israel escalation | ✓ | ✓ |
-| 2025 Tariff shock | ✓ | ✓ |
-| 2026 US-Israel strikes on Iran | ✓ | ✓ |
+| 5% | 4 of 7 / 3 of 6 | 6 of 7 / 1 of 6 |
+| 10% | 7 of 7 / 4 of 6 | 6 of 7 / 3 of 6 |
+| 20% | 7 of 7 / 4 of 6 | 6 of 7 / 3 of 6 |
+| 30% | 7 of 7 / 5 of 6 | 6 of 7 / 3 of 6 |
 
-The 2008 event falls in the first months of data, before the 1-year view has enough history.
+The risk score has a small edge, except at the strictest setting, where the simple rule catches more major shocks. With 13 events, these differences are indicative only.
 
-For comparison, 24% of calm 10-day periods also crossed the 1-year threshold, and 43% crossed the quarter one. The thresholds mark the top 5% of days by design, so a crossing means unusual conditions, not necessarily a crisis.
+**What the replay changed.** Before it, each day was compared with past scores that had benefited from hindsight, so current risk looked too low. On the 1-year view, 5 of 7 major shocks were flagged within 10 days, against 7 of 7 now. In a sample of 90 calm periods, flags rose from 6% to 30%. These earlier figures come from a one-off comparison and are not reproduced by the script.
+
+```bash
+python src/evaluate.py   # reproduces the tables above from the stored scores
+```
 
 ---
 
