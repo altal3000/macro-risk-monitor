@@ -126,12 +126,24 @@ python src/evaluate.py   # reproduces the tables above from the stored scores
 - The model is retrained daily on the full window — there is no concept drift detection or model versioning beyond MLflow logging
 
 **Planned improvements:**
-- Monitor AI-GPR publication frequency and evaluate alternative geopolitical data sources if updates become insufficient
+- Find a more timely geopolitical source than AI-GPR that also tracks oil shocks (GDELT did not, see above)
 - Adaptive contamination parameter — currently fixed at 5%, could be estimated from the rolling anomaly rate
 - Full feature attribution — decompose change point contributions alongside IsolationForest and z-score
 - Alert system — email or Slack notification when any anomaly flag is triggered
 - Extended data sources — natural gas storage, tanker tracking data, energy equity options flow
 - REST API — expose daily scores and historical data programmatically for integration with other systems
+
+---
+
+## What I tried and rejected
+
+Each idea was replayed the same way and kept only if it caught more big oil shocks without more false alarms. The shocks were picked by price moves alone: 20 since 2009, or 18 since 2014 for GDELT, whose daily files start in 2013.
+
+- **Counting only bad moves.** Falling volatility or narrowing credit spreads no longer raised the score. It caught the same 15 of 20 shocks, with slightly fewer calm periods flagged (17% against 20%). At equal false alarm rates it was no better.
+- **A faster signal instead of change point detection.** A volatility jump signal also caught 15 of 20. Its small edge was within the range of chance. Dropping the third signal entirely changed almost nothing, so change point detection adds little to detection today.
+- **GDELT conflict news instead of AI-GPR.** GDELT is daily, while AI-GPR arrives up to a month late, and it reacted strongly to Ukraine, Hamas and the Iran strikes. But most oil shocks came without a jump in conflict news: shocks caught fell from 14 to 10 of 18.
+
+These were one-off experiments on few events, and their scripts are not part of this repo.
 
 ---
 
