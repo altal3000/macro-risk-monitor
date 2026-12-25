@@ -22,6 +22,13 @@ def test_holiday_gap_does_not_blank_rolling_features():
     assert f.iloc[-60:].notna().all().all()
 
 
+def test_negative_oil_price_gives_a_large_but_sane_return():
+    prices = make_prices()
+    prices.iloc[150, prices.columns.get_loc("CL=F")] = -37.0
+    f = fe.compute_price_features(prices, pd.DataFrame({"brent": 50.0}, index=prices.index))
+    assert -6 < f["wti_ret_1d"].iloc[150] < -2
+
+
 def test_lag_estimate_fades_from_last_week_to_one_year_average():
     idx = pd.date_range("2024-01-01", periods=500)
     s = pd.Series(100.0, index=idx)

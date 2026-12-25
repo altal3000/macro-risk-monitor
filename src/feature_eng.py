@@ -35,7 +35,8 @@ def read_from_s3(source: str) -> pd.DataFrame:
 def compute_price_features(df_yf: pd.DataFrame, df_fred: pd.DataFrame) -> pd.DataFrame:
     f = pd.DataFrame(index=df_yf.index)
     # Carry prices over holiday gaps — a single NaN would blank a whole rolling window
-    prices = df_yf.ffill(limit=5).clip(lower=1e-6)
+    # Floor at $1: WTI closed at -$37 on 2020-04-20, and a near-zero floor turns that into a -1,600% log return
+    prices = df_yf.ffill(limit=5).clip(lower=1)
 
     # Brent: yfinance BZ=F for recent data, FRED DCOILBRENTEU for historical
     brent_yf   = prices["BZ=F"].where(prices["BZ=F"] > 1e-6)
