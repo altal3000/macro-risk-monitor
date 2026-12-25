@@ -69,7 +69,7 @@ The 5-year window is grounded in geopolitical policy cycles: within 5 years, a U
 
 Major means the 10-day oil move was in the top 10% since 2007, medium the top 25%. The 2008 event falls before the 1-year view has enough history.
 
-**False alarms.** Of 334 calm 10-day periods, 24% crossed the 1-year threshold and 43% the quarter one. The thresholds mark the top 5% of days by design, so a crossing means unusual conditions, not necessarily a crisis.
+**False alarms.** Of 334 calm 10-day periods, 23% crossed the 1-year threshold and 43% the quarter one. The thresholds mark the top 5% of days by design, so a crossing means unusual conditions, not necessarily a crisis.
 
 **Against a simple rule.** Compared with only watching the weekly WTI move, at the same share of calm periods flagged:
 
@@ -157,7 +157,7 @@ Each idea was replayed the same way and kept only if it clearly beat the current
 - **Counting only bad moves.** Falling volatility or narrowing credit spreads no longer raised the score. It caught the same 15 of 20 shocks, with slightly fewer calm periods flagged (17% against 20%). At equal false alarm rates it was no better.
 - **A faster signal instead of change point detection.** A volatility jump signal also caught 15 of 20. Its small edge was within the range of chance. Dropping the third signal entirely changed almost nothing, so change point detection adds little to detection today.
 - **GDELT conflict news instead of AI-GPR.** GDELT is daily, while AI-GPR arrives up to a month late, and it reacted strongly to Ukraine, Hamas and the Iran strikes. But most oil shocks came without a jump in conflict news: shocks caught fell from 14 to 10 of 18.
-- **Expanding from 19 to 25 signals.** Weekly moves and volatility for gas and energy equities, weekly jumps in VIX and OVX, changes instead of levels for the Fed rate and inflation, and a volatility jump instead of change point detection. Calm periods flagged fell from 17% to 7%, with 21 instead of 22 of 39 disruptions caught. But it reacted later: day 5 instead of day 1 for the 2026 strikes on Iran, and never earlier on any disruption both versions caught. A monitor of today's risk should react on day 1, so it was rejected.
+- **Expanding from 19 to 25 signals.** Weekly moves and volatility for gas and energy equities, weekly jumps in VIX and OVX, changes instead of levels for the Fed rate and inflation, and a volatility jump instead of change point detection. Calm periods flagged fell from 17% to 7%, with 21 instead of 22 of 39 disruptions caught (a slightly different set of periods from the table above, because its scores start later). But it reacted later: day 5 instead of day 1 for the 2026 strikes on Iran, and never earlier on any disruption both versions caught. A monitor of today's risk should react on day 1, so it was rejected.
 
 These experiments and the five-market check were one-off tests on few events, and their scripts are not part of this repo.
 
