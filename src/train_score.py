@@ -11,6 +11,7 @@ import mlflow.sklearn
 import shap
 from sklearn.ensemble import IsolationForest
 import ruptures as rpt
+from ruptures.costs import CostRbf
 import exchange_calendars as xcals
 from dotenv import load_dotenv
 
@@ -46,7 +47,6 @@ ROLLING_WINDOWS = {
     "1y":  252,
     "qtr": 63
 }
-STATIC_THRESHOLD = 3.03  # 95th percentile of scores, 2008-2026
 ROLLING_PERCENTILE = 0.95
 CHANGEPOINT_HALFLIFE = 20  # trading days for a regime shift to lose half its weight
 
@@ -73,7 +73,7 @@ def reduce_features(df: pd.DataFrame, threshold: float = 0.85) -> list:
     return reduced
 
 # --- Isolation Forest ---
-def fit_isolation_forest(df: pd.DataFrame, features: list) -> tuple:
+def fit_isolation_forest(df: pd.DataFrame, features: list, n_jobs: int = -1) -> tuple:
     weights = df["data_quality_score"].values
     X = df[features].values
 
@@ -81,7 +81,7 @@ def fit_isolation_forest(df: pd.DataFrame, features: list) -> tuple:
         n_estimators=200,
         contamination=0.05,
         random_state=42,
-        n_jobs=-1
+        n_jobs=n_jobs
     )
     iso.fit(X, sample_weight=weights)
 
@@ -114,6 +114,23 @@ def compute_zscore_signal(df: pd.DataFrame, window: int = 60) -> pd.Series:
     return scores_norm
 
 # --- Change point ---
+class FastRbf(CostRbf):
+    """Same cost as ruptures' rbf, with constant-time lookups via a summed-area table."""
+    def fit(self, signal):
+        super().fit(signal)
+        gram = self.gram
+        self.area = np.zeros((len(gram) + 1, len(gram) + 1))
+        self.area[1:, 1:] = gram.cumsum(axis=0).cumsum(axis=1)
+        self.diag = np.r_[0, np.diagonal(gram).cumsum()]
+        return self
+
+    def error(self, start, end):
+        if end - start < self.min_size:
+            raise rpt.exceptions.NotEnoughPoints
+        a = self.area
+        total = a[end, end] - a[start, end] - a[end, start] + a[start, start]
+        return self.diag[end] - self.diag[start] - total / (end - start)
+
 # Share of features with a regime shift, fading over the following weeks
 def compute_changepoint_signal(df: pd.DataFrame, penalty: int = 10) -> pd.Series:
     scores = pd.Series(0.0, index=df.index)
@@ -122,7 +139,7 @@ def compute_changepoint_signal(df: pd.DataFrame, penalty: int = 10) -> pd.Series
     for col in ALL_FEATURES:
         series = weekly[col].values
         try:
-            algo = rpt.Pelt(model="rbf").fit(series)
+            algo = rpt.Pelt(custom_cost=FastRbf()).fit(series)
             breakpoints = algo.predict(pen=penalty)
             for bp in breakpoints[:-1]:
                 if bp < len(weekly):
@@ -166,47 +183,44 @@ def ensemble(
     return risk_score
 
 # --- Compute anomaly flags and thresholds ---
+# Expects scores as they were given on each day, so every day is compared with its own past only
 def compute_anomaly_flags(risk_score: pd.Series) -> tuple:
-    flags = pd.DataFrame(index=risk_score.index)
     thresholds = pd.DataFrame(index=risk_score.index)
-
-    flags["anomaly_static"] = risk_score > STATIC_THRESHOLD
-    thresholds["threshold_static"] = STATIC_THRESHOLD
-
+    thresholds["threshold_static"] = risk_score.expanding(ROLLING_WINDOWS["1y"]).quantile(ROLLING_PERCENTILE)
     for name, window in ROLLING_WINDOWS.items():
-        rolling_threshold = risk_score.rolling(window, min_periods=window//2).quantile(ROLLING_PERCENTILE)
-        flags[f"anomaly_{name}"] = risk_score > rolling_threshold
-        thresholds[f"threshold_{name}"] = rolling_threshold
+        thresholds[f"threshold_{name}"] = risk_score.rolling(window, min_periods=window//2).quantile(ROLLING_PERCENTILE)
 
-    logger.info(f"Anomaly rates — static: {flags['anomaly_static'].mean():.3f}, "
-                f"5y: {flags['anomaly_5y'].mean():.3f}, "
-                f"1y: {flags['anomaly_1y'].mean():.3f}, "
-                f"qtr: {flags['anomaly_qtr'].mean():.3f}")
+    flags = pd.DataFrame({
+        col.replace("threshold_", "anomaly_"): risk_score > thresholds[col] for col in thresholds
+    })
     return flags, thresholds
 
-# --- SHAP + z-score attribution ---
-def compute_shap(iso: IsolationForest, df: pd.DataFrame, features: list,
-                 scores_z_raw: pd.DataFrame) -> pd.DataFrame:
+# --- SHAP + z-score attribution for the last day ---
+def compute_drivers(iso: IsolationForest, df: pd.DataFrame, features: list) -> pd.Series:
+    shap_values = np.abs(shap.TreeExplainer(iso).shap_values(df[features].iloc[[-1]].values))[0]
+    shap_norm = pd.Series(shap_values / shap_values.sum(), index=features) * 0.4
 
-    explainer = shap.TreeExplainer(iso)
-    shap_values = np.abs(explainer.shap_values(df[features].values))
-    shap_df = pd.DataFrame(shap_values, index=df.index, columns=features)
-    shap_norm = shap_df.div(shap_df.sum(axis=1), axis=0) * 0.4
+    recent = df[features].iloc[-60:]
+    z_abs = ((recent.iloc[-1] - recent.mean()) / recent.std().clip(lower=1e-6)).abs()
+    z_norm = (z_abs / z_abs.sum()).fillna(0) * 0.35
+    return shap_norm + z_norm
 
-    def rolling_zscore(series):
-        mu = series.rolling(60).mean()
-        sigma = series.rolling(60).std().clip(lower=1e-6)
-        return (series - mu) / series.rolling(60).std().clip(lower=1e-6)
-
-    z_abs = scores_z_raw.apply(rolling_zscore).abs()
-    z_norm = z_abs.div(z_abs.sum(axis=1), axis=0).fillna(0) * 0.35
-    z_norm = z_norm.reindex(columns=features, fill_value=0)
-
-    combined = shap_norm.add(z_norm, fill_value=0)
-
-    today_top = combined.iloc[-1].sort_values(ascending=False)
-    logger.info(f"Top drivers today (75% attribution): {today_top.head(3).index.tolist()}")
-    return combined
+# --- Score the last day of df, using nothing after it ---
+def score_last_day(df: pd.DataFrame, n_jobs: int = -1) -> dict:
+    features       = reduce_features(df)
+    iso, scores_if = fit_isolation_forest(df, features, n_jobs)
+    scores_z       = compute_zscore_signal(df)
+    scores_cp      = compute_changepoint_signal(df)
+    risk_score     = ensemble(scores_if, scores_z, scores_cp)
+    return {
+        "date":        df.index[-1],
+        "risk_score":  float(risk_score.iloc[-1]),
+        "scores_if":   float(scores_if.iloc[-1]),
+        "scores_z":    float(scores_z.iloc[-1]),
+        "scores_cp":   float(scores_cp.iloc[-1]),
+        "top_drivers": compute_drivers(iso, df, features),
+        "features":    features,
+    }
 
 # --- DuckDB setup ---
 def setup_duckdb() -> duckdb.DuckDBPyConnection:
@@ -247,149 +261,83 @@ def setup_duckdb() -> duckdb.DuckDBPyConnection:
     logger.info("DuckDB ready")
     return con
 
+# --- Put new scores after the stored ones ---
+def with_past_scores(con: duckdb.DuckDBPyConnection, scores: pd.Series) -> pd.Series:
+    rows = con.execute("SELECT date, risk_score FROM risk_scores WHERE date < ? ORDER BY date",
+                       [scores.index[0].date()]).fetchdf()
+    if rows.empty:
+        return scores
+    past = pd.Series(rows["risk_score"].astype(float).values, index=pd.to_datetime(rows["date"]))
+    return pd.concat([past, scores])
+
 # --- Write record ---
-def write_record(con: duckdb.DuckDBPyConnection, date: str, risk_score: float,
-                 anomaly_static: bool, anomaly_5y: bool, anomaly_1y: bool,
-                 anomaly_qtr: bool, threshold_static: float, threshold_5y: float,
-                 threshold_1y: float, threshold_qtr: float,
-                 scores_if: float, scores_z: float,
-                 scores_cp: float, top_drivers: pd.Series,
+def write_record(con: duckdb.DuckDBPyConnection, result: dict, flags: pd.Series, thresholds: pd.Series,
                  quality_flags: str, gpr_is_stale: bool, model_version: str) -> None:
-
-    drivers_list   = top_drivers.sort_values(ascending=False).head(5).index.tolist()
-    drivers_values = top_drivers.sort_values(ascending=False).head(5).to_dict()
-
+    drivers = result["top_drivers"].sort_values(ascending=False).head(5)
     con.execute("""
-        INSERT OR REPLACE INTO risk_scores VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        INSERT OR REPLACE INTO risk_scores (
+            date, risk_score, anomaly_static, anomaly_5y, anomaly_1y, anomaly_qtr,
+            threshold_static, threshold_5y, threshold_1y, threshold_qtr,
+            scores_if, scores_z, scores_cp, top_drivers, top_driver_values,
+            data_quality_flags, gpr_is_stale, model_version
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     """, [
-        date,
-        float(risk_score),
-        bool(anomaly_static),
-        bool(anomaly_5y),
-        bool(anomaly_1y),
-        bool(anomaly_qtr),
-        float(threshold_static),
-        float(threshold_5y),
-        float(threshold_1y),
-        float(threshold_qtr),
-        float(scores_if),
-        float(scores_z),
-        float(scores_cp),
-        str(drivers_list),
-        str(drivers_values),
+        result["date"].strftime("%Y-%m-%d"),
+        result["risk_score"],
+        *[bool(flags[f"anomaly_{w}"]) for w in ("static", "5y", "1y", "qtr")],
+        *[float(thresholds[f"threshold_{w}"]) for w in ("static", "5y", "1y", "qtr")],
+        result["scores_if"],
+        result["scores_z"],
+        result["scores_cp"],
+        str(drivers.index.tolist()),
+        str({k: float(v) for k, v in drivers.items()}),
         quality_flags,
         bool(gpr_is_stale),
-        model_version
+        model_version,
     ])
+
+# --- Download stored scores ---
+def open_scores_db() -> duckdb.DuckDBPyConnection:
+    try:
+        s3.download_file(S3_BUCKET, "macro_risk_monitor.duckdb", DB_PATH)
+        logger.info("Downloaded existing DuckDB from S3")
+    except Exception as e:
+        logger.info(f"No existing DuckDB on S3 — starting fresh: {e}")
+    return setup_duckdb()
 
 # --- Train and score ---
 if __name__ == "__main__":
-    import argparse
-    parser = argparse.ArgumentParser()
-    parser.add_argument("--backfill", action="store_true", help="Score all historical rows")
-    args = parser.parse_args()
-
     logger.info(f"Starting train/score — {TODAY}, scoring for {LAST_TRADING_DAY}")
 
     df_full  = load_features()
     df_train = df_full.dropna(subset=ALL_FEATURES)
-
-    quality_flags = df_full["data_quality_flags"].iloc[-1]
-    gpr_is_stale  = bool(df_full["gpr_is_stale"].iloc[-1])
+    if df_train.index[-1] != pd.Timestamp(LAST_TRADING_DAY):
+        logger.warning(f"LAST_TRADING_DAY {LAST_TRADING_DAY} not in data — using {df_train.index[-1].date()}")
 
     with mlflow.start_run():
-        reduced_features = reduce_features(df_train)
+        result = score_last_day(df_train)
+        date   = result["date"]
 
-        iso, scores_if = fit_isolation_forest(df_train, reduced_features)
-        scores_z       = compute_zscore_signal(df_train)
-        scores_cp      = compute_changepoint_signal(df_train)
+        con    = open_scores_db()
+        scores = with_past_scores(con, pd.Series({date: result["risk_score"]}))
+        flags, thresholds = compute_anomaly_flags(scores)
 
-        risk_score = ensemble(scores_if, scores_z, scores_cp)
-        flags, thresholds = compute_anomaly_flags(risk_score)
-        shap_df    = compute_shap(iso, df_train, reduced_features, df_train[reduced_features])
-
-        mlflow.log_param("features_if", reduced_features)
+        mlflow.log_param("features_if", result["features"])
         mlflow.log_param("contamination", 0.05)
         mlflow.log_param("n_estimators", 200)
-        mlflow.log_param("static_threshold", STATIC_THRESHOLD)
         mlflow.log_param("rolling_percentile", ROLLING_PERCENTILE)
-        mlflow.log_metric("mean_risk_score", float(risk_score.mean()))
-        mlflow.log_metric("anomaly_rate_static", float(flags["anomaly_static"].mean()))
-        mlflow.log_metric("anomaly_rate_1y", float(flags["anomaly_1y"].mean()))
-        run_id = mlflow.active_run().info.run_id
+        mlflow.log_metric("risk_score", result["risk_score"])
+        mlflow.log_metric("anomaly_rate_1y", float(flags["anomaly_1y"].iloc[-252:].mean()))
 
-        # Download existing DuckDB from S3 before connecting
-        try:
-            s3.download_file(S3_BUCKET, "macro_risk_monitor.duckdb", DB_PATH)
-            logger.info("Downloaded existing DuckDB from S3")
-        except Exception as e:
-            logger.info(f"No existing DuckDB on S3 — starting fresh: {e}")
-        
-        con = setup_duckdb()
-        
-
-        if args.backfill:
-            logger.info("Backfilling all historical scores...")
-            last_td = pd.Timestamp(LAST_TRADING_DAY)
-            # Drop rows for days that are no longer scored (weekends, holidays)
-            scored = pd.DataFrame({"date": df_train.index.date})
-            con.register("scored", scored)
-            con.execute("DELETE FROM risk_scores WHERE date NOT IN (SELECT date FROM scored)")
-            con.unregister("scored")
-            for date in df_train.index:
-                if date > last_td:
-                    continue
-                date_str = date.strftime("%Y-%m-%d")
-                write_record(
-                    con=con,
-                    date=date_str,
-                    risk_score=float(risk_score.loc[date]),
-                    anomaly_static=bool(flags.loc[date, "anomaly_static"]),
-                    anomaly_5y=bool(flags.loc[date, "anomaly_5y"]),
-                    anomaly_1y=bool(flags.loc[date, "anomaly_1y"]),
-                    anomaly_qtr=bool(flags.loc[date, "anomaly_qtr"]),
-                    threshold_static=float(thresholds.loc[date, "threshold_static"]),
-                    threshold_5y=float(thresholds.loc[date, "threshold_5y"]),
-                    threshold_1y=float(thresholds.loc[date, "threshold_1y"]),
-                    threshold_qtr=float(thresholds.loc[date, "threshold_qtr"]),
-                    scores_if=float(scores_if.loc[date]),
-                    scores_z=float(scores_z.loc[date]),
-                    scores_cp=float(scores_cp.loc[date]),
-                    top_drivers=shap_df.loc[date],
-                    quality_flags=str(df_full.loc[date, "data_quality_flags"]),
-                    gpr_is_stale=bool(df_full.loc[date, "gpr_is_stale"]),
-                    model_version=run_id
-                )
-            logger.info(f"Backfill complete — {len(df_train)} rows written")
-        else:
-            score_date = pd.Timestamp(LAST_TRADING_DAY)
-            if score_date not in risk_score.index:
-                score_date = risk_score.index[-1]
-                logger.warning(f"LAST_TRADING_DAY {LAST_TRADING_DAY} not in scored data — using {score_date.date()}")
-
-            write_record(
-                con=con,
-                date=score_date.strftime("%Y-%m-%d"),
-                risk_score=float(risk_score.loc[score_date]),
-                anomaly_static=bool(flags.loc[score_date, "anomaly_static"]),
-                anomaly_5y=bool(flags.loc[score_date, "anomaly_5y"]),
-                anomaly_1y=bool(flags.loc[score_date, "anomaly_1y"]),
-                anomaly_qtr=bool(flags.loc[score_date, "anomaly_qtr"]),
-                threshold_static=float(thresholds.loc[score_date, "threshold_static"]),
-                threshold_5y=float(thresholds.loc[score_date, "threshold_5y"]),
-                threshold_1y=float(thresholds.loc[score_date, "threshold_1y"]),
-                threshold_qtr=float(thresholds.loc[score_date, "threshold_qtr"]),
-                scores_if=float(scores_if.loc[score_date]),
-                scores_z=float(scores_z.loc[score_date]),
-                scores_cp=float(scores_cp.loc[score_date]),
-                top_drivers=shap_df.loc[score_date],
-                quality_flags=quality_flags,
-                gpr_is_stale=gpr_is_stale,
-                model_version=run_id
-            )
-            logger.info(f"Written score for {score_date.date()}")
-
+        write_record(
+            con, result, flags.iloc[-1], thresholds.iloc[-1],
+            quality_flags=df_full["data_quality_flags"].iloc[-1],
+            gpr_is_stale=df_full["gpr_is_stale"].iloc[-1],
+            model_version=mlflow.active_run().info.run_id,
+        )
         con.close()
+        logger.info(f"Written score for {date.date()}: {result['risk_score']:.2f} "
+                    f"(compared with {len(scores) - 1} past scores)")
 
         s3.upload_file(DB_PATH, S3_BUCKET, "macro_risk_monitor.duckdb")
         logger.info("DuckDB uploaded to S3")

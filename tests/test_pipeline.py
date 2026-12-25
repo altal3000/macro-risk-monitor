@@ -12,9 +12,12 @@ import pandas as pd
 import pytest
 from streamlit.testing.v1 import AppTest
 
+import backfill as bf
+import feature_eng as fe
 import train_score as ts
 
 SRC = Path(__file__).parent.parent / "src"
+REPLAY_START = str((pd.Timestamp(ts.LAST_TRADING_DAY) - pd.Timedelta(days=20)).date())
 
 
 class LocalS3:
@@ -58,6 +61,17 @@ def write_raw_data(root):
         df.to_parquet(path)
 
 
+def write_past_scores(root):
+    """Two years of earlier scores, so thresholds and the dashboard have a history."""
+    rng = np.random.default_rng(0)
+    days = pd.bdate_range(end=pd.Timestamp(REPLAY_START) - pd.Timedelta(days=1), periods=500)
+    con = ts.setup_duckdb()
+    bf.store(con, [{"date": d, "risk_score": rng.random(), "scores_if": 0.0, "scores_z": 0.0, "scores_cp": 0.0,
+                    "top_drivers": pd.Series({"fed_rate": 1.0}), "gpr_is_stale": False} for d in days])
+    con.close()
+    shutil.copy(ts.DB_PATH, root / "macro_risk_monitor.duckdb")
+
+
 @pytest.fixture(scope="module")
 def store(tmp_path_factory):
     root = tmp_path_factory.mktemp("s3")
@@ -65,9 +79,12 @@ def store(tmp_path_factory):
     write_raw_data(root)
     with pytest.MonkeyPatch.context() as mp:
         mp.setattr(boto3, "client", lambda *a, **k: LocalS3(root))
+        mp.setattr(ts, "s3", LocalS3(root))  # backfill reuses these already imported modules
+        mp.setattr(fe, "s3", LocalS3(root))
         mp.setenv("MLFLOW_TRACKING_URI", f"sqlite:///{work}/mlflow.db")
         mp.chdir(work)
-        for script, args in [("feature_eng", []), ("validate", []), ("train_score", ["--backfill"]), ("train_score", [])]:
+        write_past_scores(root)
+        for script, args in [("feature_eng", []), ("validate", []), ("backfill", ["--start", REPLAY_START, "--workers", "1"]), ("train_score", [])]:
             mp.setattr(sys, "argv", [script, *args])
             runpy.run_path(str(SRC / f"{script}.py"), run_name="__main__")
         yield root
@@ -85,6 +102,8 @@ def test_scores_are_written_for_trading_days_only(store):
     df = con.execute("SELECT * FROM risk_scores ORDER BY date").fetchdf()
     con.close()
     assert df["date"].max() == pd.Timestamp(ts.LAST_TRADING_DAY)
+    assert len(df) > 505
+    assert df["threshold_1y"].iloc[-1] > 0
     assert (df["date"].dt.dayofweek < 5).all()
     assert df["risk_score"].notna().all()
     assert df["date"].is_unique
