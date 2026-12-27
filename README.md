@@ -204,6 +204,8 @@ python src/export_web.py    # writes web/data, read-only on S3
 cd web && npm install && npm run dev
 ```
 
+The daily pipeline runs the export after scoring and commits the files, so the app always has the latest trading day.
+
 ---
 
 ## Tests

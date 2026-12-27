@@ -63,11 +63,21 @@ jobs:
           AWS_DEFAULT_REGION:    ${{ secrets.AWS_DEFAULT_REGION }}
         run: python src/train_score.py
 
-      - name: Commit run timestamp
+      # The web app reads these files, not S3. If this fails, the last good data stays
+      - name: Export web app data
+        env:
+          AWS_ACCESS_KEY_ID:     ${{ secrets.AWS_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          AWS_DEFAULT_REGION:    ${{ secrets.AWS_DEFAULT_REGION }}
+        run: python src/export_web.py
+
+      # No [skip ci] in the message, so that the push can redeploy the web app
+      - name: Commit run timestamp and web app data
         run: |
           date -u +"%Y-%m-%dT%H:%M:%SZ" > last_run.txt
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add last_run.txt
-          git diff --cached --quiet || git commit -m "chore: pipeline run $(date -u +%Y-%m-%d) [skip ci]"
+          git add last_run.txt web/data
+          git diff --cached --quiet || git commit -m "chore: pipeline run $(date -u +%Y-%m-%d)"
+          git pull --rebase origin main
           git push
