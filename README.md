@@ -4,7 +4,17 @@ Daily anomaly detection for energy markets. Monitors 17 signals across oil and g
 
 **[Live Dashboard →](https://macro-risk-monitor.vercel.app)**
 
-![Dashboard](assets/dashboard.png)
+![Overview: the risk number, what shapes it, and stress by area](assets/overview.png)
+
+| History | One area in detail |
+|---|---|
+| ![Risk score over the past year and stress by area](assets/history.png) | ![Oil: past year and its signals](assets/area-panel.png) |
+
+<p align="center">
+  <img src="assets/phone-overview.png" width="260" alt="Phone: overview">
+  &nbsp;&nbsp;
+  <img src="assets/phone-history.png" width="260" alt="Phone: history">
+</p>
 
 ---
 
