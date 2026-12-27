@@ -2,7 +2,7 @@ name: Daily Pipeline
 
 on:
   schedule:
-    - cron: '0 6 * * 2-6'  # 06:00 UTC, Monday-Friday
+    - cron: '23 5 * * 2-6'  # 05:23 UTC, Tuesday-Saturday, after each US trading day. GitHub delays runs set on the hour the most
   workflow_dispatch:
 
 jobs:
