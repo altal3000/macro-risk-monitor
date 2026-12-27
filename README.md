@@ -2,7 +2,7 @@
 
 Daily anomaly detection for energy markets. Monitors 17 signals across oil and gas prices, equity markets and macroeconomic indicators to detect unusual market conditions as they emerge.
 
-**[Live Dashboard →](https://macro-risk-monitor.streamlit.app/)**
+**[Live Dashboard →](https://macro-risk-monitor.vercel.app)**
 
 ![Dashboard](assets/dashboard.png)
 
@@ -129,8 +129,8 @@ python src/evaluate.py   # reproduces the tables above from the stored scores
 | ML | scikit-learn IsolationForest | Trained anomaly detection component |
 | Z-score | pandas rolling | Deterministic statistical deviation signal |
 | Experiment tracking | MLflow | Params, metrics, model artifacts |
-| Dashboard | Streamlit + Plotly | Current live dashboard |
-| Web app | Next.js, TypeScript | New dashboard in `web/`, reads JSON files written by `src/export_web.py` |
+| Earlier dashboard | Streamlit + Plotly | Still online, replaced by the web app |
+| Web app | Next.js, TypeScript | Live dashboard in `web/`, hosted on Vercel, reads JSON files written by `src/export_web.py` |
 
 ---
 

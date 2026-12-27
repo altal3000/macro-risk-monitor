@@ -146,6 +146,8 @@ main > * { min-width: 0; }
 .history .chart { height: 320px; }
 .history .chart svg { position: absolute; }
 .chart svg { display: block; touch-action: pan-y; -webkit-tap-highlight-color: transparent; }
+/* Holding a finger on a chart reads it, so it must not select text */
+.chart svg, .trend svg { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 .chart svg:focus:not(:focus-visible) { outline: none; }
 .chart text { fill: var(--dim); font-size: 13px; }
 .legend { display: flex; flex-wrap: wrap; gap: 6px 18px; margin-top: 14px; color: var(--dim); font-size: 14px; }

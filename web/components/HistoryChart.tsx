@@ -3,7 +3,7 @@
 import { type PointerEvent, useMemo, useState } from "react";
 import type { History, Level } from "@/lib/data";
 import { formatDate, LEVELS, monthName, rankInPastYear } from "@/lib/format";
-import { pointerX, useReading, useWidth } from "@/lib/useWidth";
+import { pointerX, useWidth } from "@/lib/useWidth";
 import Tooltip, { type Tip } from "./Tooltip";
 
 const RANGES = [["Quarter", 63], ["1 year", 252], ["5 years", 1260], ["Since 2008", Infinity]] as const;
@@ -44,7 +44,6 @@ export default function HistoryChart({ dates, score, line, ordinary, anomalies, 
     const index = Math.max(0, Math.min(count - 1, i));
     setTip({ x: chart.x(index), index: start + index });
   };
-  const leave = useReading(ref, () => setTip(null));
   const read = (e: PointerEvent<SVGSVGElement>) => point(Math.round(((pointerX(e) - LEFT) / (width - LEFT - 8)) * (count - 1)));
 
   return (
@@ -66,7 +65,7 @@ export default function HistoryChart({ dates, score, line, ordinary, anomalies, 
             width={width} height={height} role="img" tabIndex={0} aria-label="Risk score over time. Use the arrow keys to read each day."
             onPointerDown={read}
             onPointerMove={read}
-            onPointerLeave={leave}
+            onPointerLeave={() => setTip(null)}
             onBlur={() => setTip(null)}
             onKeyDown={(e) => {
               const step = { ArrowLeft: -1, ArrowRight: 1 }[e.key];

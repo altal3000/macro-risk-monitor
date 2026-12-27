@@ -2,7 +2,7 @@
 
 import { type PointerEvent, useState } from "react";
 import { areaColor, formatDate, monthName } from "@/lib/format";
-import { pointerX, useReading, useWidth } from "@/lib/useWidth";
+import { pointerX, useWidth } from "@/lib/useWidth";
 import Tooltip, { type Tip } from "./Tooltip";
 
 const ROW = 24;
@@ -19,7 +19,6 @@ export default function AreaStrip({ dates, areas }: { dates: string[]; areas: Re
   const height = names.length * ROW + 24;
   const months = dates.flatMap((date, i) =>
     (i ? date.slice(0, 7) !== dates[i - 1].slice(0, 7) : Number(date.slice(8)) < 8) ? [{ i, name: monthName(date) }] : []);
-  const leave = useReading(ref, () => setTip(null));
   const read = (e: PointerEvent<SVGSVGElement>) => {
     const index = Math.floor((pointerX(e) - left) / cell);
     setTip(index < 0 || index >= dates.length ? null : { x: left + index * cell, index });
@@ -42,7 +41,7 @@ export default function AreaStrip({ dates, areas }: { dates: string[]; areas: Re
             width={width} height={height} role="img" tabIndex={0} aria-label="Stress by area for each day. Use the arrow keys to read each day."
             onPointerDown={read}
             onPointerMove={read}
-            onPointerLeave={leave}
+            onPointerLeave={() => setTip(null)}
             onBlur={() => setTip(null)}
             onKeyDown={(e) => {
               const move = { ArrowLeft: -1, ArrowRight: 1 }[e.key];
