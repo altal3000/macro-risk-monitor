@@ -1,8 +1,8 @@
 "use client";
 
-import { useState } from "react";
+import { type PointerEvent, useState } from "react";
 import { formatDate } from "@/lib/format";
-import { pointerX, useWidth } from "@/lib/useWidth";
+import { pointerX, useReading, useWidth } from "@/lib/useWidth";
 
 const HEIGHT = 72;
 const BOTTOM = HEIGHT - 20;
@@ -14,6 +14,11 @@ export default function TrendLine({ values, dates, color }: { values: number[]; 
   const last = values.length - 1;
   const x = (i: number) => 2 + (i / last) * (width - 8);
   const y = (v: number) => 5 + (1 - v / 100) * (BOTTOM - 8);
+  const leave = useReading(ref, () => setHovered(null));
+  const read = (e: PointerEvent<SVGSVGElement>) => {
+    const position = (pointerX(e) - 2) / (width - 8);
+    setHovered(Math.max(0, Math.min(last, Math.round(position * last))));
+  };
 
   return (
     <div ref={ref} className="trend">
@@ -21,11 +26,9 @@ export default function TrendLine({ values, dates, color }: { values: number[]; 
         <svg
           width={width} height={HEIGHT} role="img"
           aria-label={`Last ${values.length} trading days: from ${values[0]} to ${values[last]}, highest ${Math.max(...values)}`}
-          onPointerMove={(e) => {
-            const position = (pointerX(e) - 2) / (width - 8);
-            setHovered(Math.max(0, Math.min(last, Math.round(position * last))));
-          }}
-          onPointerLeave={() => setHovered(null)}
+          onPointerDown={read}
+          onPointerMove={read}
+          onPointerLeave={leave}
         >
           <line x1={0} x2={width} y1={y(0)} y2={y(0)} stroke="var(--grid)" />
           <polyline points={values.map((v, i) => `${x(i).toFixed(1)},${y(v).toFixed(1)}`).join(" ")} fill="none" stroke="var(--mark)" strokeWidth={1.6} strokeLinejoin="round" />

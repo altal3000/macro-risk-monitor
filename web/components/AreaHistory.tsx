@@ -1,8 +1,8 @@
 "use client";
 
-import { useState } from "react";
+import { type PointerEvent, useState } from "react";
 import { areaLevel, formatDate, LEVELS, monthName } from "@/lib/format";
-import { pointerX, useWidth } from "@/lib/useWidth";
+import { pointerX, useReading, useWidth } from "@/lib/useWidth";
 
 const HEIGHT = 170;
 const LEFT = 30;
@@ -20,6 +20,11 @@ export default function AreaHistory({ area, values, dates }: { area: string; val
   const every = width < 480 ? 3 : 1;
   const shown = hovered ?? last;
   const level = areaLevel(values[shown]);
+  const leave = useReading(ref, () => setHovered(null));
+  const read = (e: PointerEvent<SVGSVGElement>) => {
+    const position = (pointerX(e) - LEFT) / (width - LEFT - 6);
+    setHovered(Math.max(0, Math.min(last, Math.round(position * last))));
+  };
 
   return (
     <div>
@@ -30,11 +35,9 @@ export default function AreaHistory({ area, values, dates }: { area: string; val
         {width > 0 && (
           <svg
             width={width} height={HEIGHT} role="img" aria-label={`${area} over the past year, 0 to 100`}
-            onPointerMove={(e) => {
-              const position = (pointerX(e) - LEFT) / (width - LEFT - 6);
-              setHovered(Math.max(0, Math.min(last, Math.round(position * last))));
-            }}
-            onPointerLeave={() => setHovered(null)}
+            onPointerDown={read}
+            onPointerMove={read}
+            onPointerLeave={leave}
           >
             {BANDS.map(([name, from, to]) => (
               <rect key={name} x={LEFT} width={width - LEFT} y={y(to)} height={y(from) - y(to)} fill={`var(--area-${name})`} opacity={0.22} />

@@ -1,19 +1,19 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { type PointerEvent, useMemo, useState } from "react";
 import type { History, Level } from "@/lib/data";
 import { formatDate, LEVELS, monthName, rankInPastYear } from "@/lib/format";
-import { pointerX, useWidth } from "@/lib/useWidth";
+import { pointerX, useReading, useWidth } from "@/lib/useWidth";
 import Tooltip, { type Tip } from "./Tooltip";
 
-const RANGES = [["1 year", 252], ["5 years", 1260], ["Since 2008", Infinity]] as const;
+const RANGES = [["Quarter", 63], ["1 year", 252], ["5 years", 1260], ["Since 2008", Infinity]] as const;
 const LEFT = 30;
 
 type Props = Pick<History, "dates" | "score" | "line" | "ordinary"> & { anomalies: string[]; level: Level };
 
 export default function HistoryChart({ dates, score, line, ordinary, anomalies, level }: Props) {
   const [ref, width, height] = useWidth();
-  const [range, setRange] = useState(0);
+  const [range, setRange] = useState(1);
   const [tip, setTip] = useState<Tip | null>(null);
   const flagged = useMemo(() => new Set(anomalies), [anomalies]);
 
@@ -44,6 +44,8 @@ export default function HistoryChart({ dates, score, line, ordinary, anomalies, 
     const index = Math.max(0, Math.min(count - 1, i));
     setTip({ x: chart.x(index), index: start + index });
   };
+  const leave = useReading(ref, () => setTip(null));
+  const read = (e: PointerEvent<SVGSVGElement>) => point(Math.round(((pointerX(e) - LEFT) / (width - LEFT - 8)) * (count - 1)));
 
   return (
     <section className="card history">
@@ -62,8 +64,9 @@ export default function HistoryChart({ dates, score, line, ordinary, anomalies, 
         {width > 0 && height > 0 && (
           <svg
             width={width} height={height} role="img" tabIndex={0} aria-label="Risk score over time. Use the arrow keys to read each day."
-            onPointerMove={(e) => point(Math.round(((pointerX(e) - LEFT) / (width - LEFT - 8)) * (count - 1)))}
-            onPointerLeave={() => setTip(null)}
+            onPointerDown={read}
+            onPointerMove={read}
+            onPointerLeave={leave}
             onBlur={() => setTip(null)}
             onKeyDown={(e) => {
               const step = { ArrowLeft: -1, ArrowRight: 1 }[e.key];
@@ -90,7 +93,7 @@ export default function HistoryChart({ dates, score, line, ordinary, anomalies, 
         {tip && (
           <Tooltip x={tip.x} width={width} title={formatDate(dates[tip.index])} rows={[
             ["Risk score", score[tip.index].toFixed(2)],
-            ["Against its past year", tip.index < 251 ? "too early" : `${rankInPastYear(score, tip.index)} / 100`],
+            ["Past-year rank", tip.index < 251 ? "too early" : `${rankInPastYear(score, tip.index)} / 100`],
             ["Ordinary day", ordinary[tip.index]?.toFixed(2) ?? "none yet"],
             ["Anomaly line", line[tip.index]?.toFixed(2) ?? "none yet"],
           ]} />

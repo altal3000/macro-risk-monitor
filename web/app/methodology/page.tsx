@@ -25,7 +25,7 @@ export default function Methodology() {
           <li><b>Elevated</b>, from 90: more than twice as common</li>
           <li><b>High</b>, the top 5% of the period: three to six times as common</li>
         </ul>
-        <h2>What pushes risk up</h2>
+        <h2>What shapes the risk</h2>
         <p>How much each signal adds to the score. Signals that make the day look more normal are left out.</p>
         <h2>Stress by area</h2>
         <p>The same idea for one area at a time. It takes the area&apos;s most unusual signal and ranks it from 0 to 100 against the area&apos;s own past year.</p>

@@ -19,7 +19,7 @@ export default function Panel({ title, onClose, children }: { title: string; onC
             <svg width={14} height={14} viewBox="0 0 14 14" stroke="currentColor" strokeWidth={1.7} strokeLinecap="round" aria-hidden="true"><path d="M2 2l10 10M12 2L2 12" /></svg>
           </button>
         </div>
-        {children}
+        <div className="body">{children}</div>
       </div>
     </dialog>
   );

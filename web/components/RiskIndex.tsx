@@ -29,6 +29,10 @@ export default function RiskIndex({ index, score, scores, dates, signalCount }: 
   const { name, color } = LEVELS[level];
   const periodScores = scores.slice(-Math.min(DAYS[period], scores.length));
   const typical = [...periodScores].sort((a, b) => a - b)[Math.floor(periodScores.length / 2)];
+  // "Above 0%" and "above 100%" read badly, so the calmest and the most unusual day are named
+  const extreme = value === 0 && score <= Math.min(...periodScores) ? "lowest"
+    : value === 100 && score >= Math.max(...periodScores) ? "highest" : null;
+  const place = extreme ? `the ${extreme} ${period === "all" ? "since 2008" : `of ${phrase}`}` : `above ${value}% of ${phrase}`;
   const swapLabel = showLine ? "Show scale" : "Show last 30 days";
   return (
     <section className="card index">
@@ -52,7 +56,7 @@ export default function RiskIndex({ index, score, scores, dates, signalCount }: 
         </div>
         <div className="summary">
           <p className="meaning">
-            Score {score.toFixed(2)}, above {value}% of {phrase}
+            Score {score.toFixed(2)}, {place}
           </p>
           <button className="swap" onClick={() => setShowLine(!showLine)} aria-label={swapLabel} title={swapLabel}>
             <svg width={18} height={18} viewBox="0 0 18 18" fill="none" stroke="currentColor" strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -77,7 +81,7 @@ export default function RiskIndex({ index, score, scores, dates, signalCount }: 
             </li>
             <li>
               <h3>Compare it with {phrase}: {value} out of 100</h3>
-              <p>{value}% of {phrase} had a lower score. These are the white bars.</p>
+              <p>{extreme === "lowest" ? `This is ${place}, so no day had a lower score.` : `${value}% of ${phrase} had a lower score. These are the white bars.`}</p>
               <ScoreSpread scores={periodScores} today={score} color="var(--mark)" />
             </li>
           </ol>

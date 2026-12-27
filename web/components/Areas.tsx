@@ -50,7 +50,7 @@ export default function Areas({ areas, details, year, dates }: Props) {
           <ul className="signals">
             {details[open].map((s) => (
               <li key={s.name}>
-                <span>{s.name}<small>{position(s)}</small></span>
+                <span>{s.name}<small>{position(s).replace("its 3-month ", "")}</small></span>
                 <SignalLine values={s.recent} />
                 <b>{s.value}</b>
               </li>
