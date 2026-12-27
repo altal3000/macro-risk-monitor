@@ -9,7 +9,6 @@ pandas==2.3.3
 plotly==6.6.0
 pyarrow==23.0.1
 python-dotenv==1.2.2
-ruptures==1.1.10
 scikit-learn==1.8.0
 scipy==1.17.1
 shap==0.51.0

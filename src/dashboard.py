@@ -22,12 +22,8 @@ FEATURE_LABELS = {
     "dxy_zscore":          "Dollar strength spike",
     "hy_spread":           "Credit market stress",
     "hy_spread_chg_5d":    "Credit stress acceleration",
-    "fed_rate":            "Elevated interest rates",
-    "cpi_yoy":             "Inflation pressure",
-    "geo_signal":          "Geopolitical risk",
-    "gpr_oil_zscore":      "Oil-specific geopolitical risk",
-    "gpr_is_stale":        "Geopolitical data delay",
-    "gpr_days_stale":      "Geopolitical data lag"
+    "fed_rate_chg_5d":     "Interest rate change",
+    "cpi_yoy":             "Inflation pressure"
 }
 
 st.set_page_config(page_title="Macro Risk Monitor", page_icon="📊", layout="wide")
@@ -322,12 +318,11 @@ with st.expander("Anomaly log", expanded=False):
 # --- Methodology ---
 with st.expander("Methodology", expanded=False):
     st.markdown("""
-The Macro Risk Monitor analyses daily energy market conditions across 19 signals spanning 
-oil and gas prices, equity markets, macroeconomic indicators, and geopolitical risk. 
+The Macro Risk Monitor analyses daily energy market conditions across 17 signals spanning 
+oil and gas prices, equity markets and macroeconomic indicators. 
 Each day, the system produces an anomaly score reflecting how unusual current conditions 
 are relative to history. Each day is compared only with the days before it. 
-The top drivers panel identifies which signals are contributing most to today's score, 
-covering 75% of the total explanation. The percentile gauges show how today's score ranks 
+The top drivers panel identifies which signals push today's score up the most. The percentile gauges show how today's score ranks 
 relative to four time windows, each grounded in a distinct policy cycle: the current quarter, 
-the past year, a five-year geopolitical regime window, and the full 18-year history.
+the past year, a five-year window, and the full 18-year history.
     """)

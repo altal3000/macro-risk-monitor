@@ -1,6 +1,6 @@
 # Macro Risk Monitor
 
-Daily anomaly detection for energy markets. Monitors 19 signals across oil and gas prices, equity markets, macroeconomic indicators, and geopolitical risk to detect unusual market conditions as they emerge.
+Daily anomaly detection for energy markets. Monitors 17 signals across oil and gas prices, equity markets and macroeconomic indicators to detect unusual market conditions as they emerge.
 
 **[Live Dashboard →](https://macro-risk-monitor.streamlit.app/)**
 
@@ -11,9 +11,9 @@ Daily anomaly detection for energy markets. Monitors 19 signals across oil and g
 ## What it does
 
 Each trading day, the pipeline:
-1. Ingests fresh data from three sources — energy prices (yfinance), macroeconomic indicators (FRED), geopolitical risk index (AI-GPR)
-2. Engineers 19 features across price, macro, and geopolitical signal blocks
-3. Combines three signals into a daily anomaly score
+1. Ingests fresh data from two sources — market prices (yfinance) and macroeconomic indicators (FRED)
+2. Engineers 17 features in a price block and a macro block
+3. Combines two methods into a daily score
 4. Rescores the previous 3 trading days, because Yahoo sometimes corrects prices after the first run
 5. Stores results and serves them through an interactive dashboard
 
@@ -23,17 +23,31 @@ The dashboard answers one question: **is today's energy market environment unusu
 
 ## Anomaly detection approach
 
-Three complementary signals, each detecting a different type of anomaly:
+Two methods, each detecting a different type of anomaly:
 
-| Signal | Type | Detects |
+| Method | Type | Detects |
 |---|---|---|
-| Isolation Forest | Trained model | Multi-dimensional structural anomalies |
-| Rolling z-score | Statistical signal | Univariate distributional deviations |
-| Change point (ruptures) | Algorithmic signal | Regime shifts over time |
+| Isolation Forest | Trained model | Unusual combinations of signals |
+| Rolling z-score | Statistical signal | Signals far from their own last 60 trading days |
 
-Scores are combined into a single daily anomaly score using fixed weights (0.4 / 0.35 / 0.25), after rescaling each signal to unit variance so the weights reflect real influence. Only completed NYSE trading days are scored. A detected regime shift fades with a 20-trading-day half-life. Each day is scored using only data available on that day. Only IsolationForest has learnable parameters — z-score and change point are deterministic signal processors applied consistently each day.
+**Isolation Forest** splits past days into groups again and again, at random. A day that ends up alone after only a few splits is unlike the others, so it counts as unusual. It is unsupervised and is refitted for each trading day on all data since 2008 up to that day.
 
-Feature attribution covers 75% of the score — the IsolationForest component via SHAP TreeExplainer, and the z-score component via per-feature statistical deviation. The remaining 25% from change point detection is not decomposable to individual feature contributions.
+**Rolling z-score** takes the most unusual signal of the price block and of the macro block, in either direction, and averages the two.
+
+Both are rescaled to unit variance and combined with fixed weights (0.53 / 0.47). Only completed NYSE trading days are scored, each using only data available on that day.
+
+The raw score starts near 0 and has no upper limit, so the web app also shows it as a **risk number from 0 to 100**: the share of days in the chosen period with a lower score.
+
+| Level | Risk number | Large market moves, compared with an average day |
+|---|---|---|
+| Calm | below 40 | about a third as common |
+| Normal | 40 to 90 | about average |
+| Elevated | from 90 | more than twice as common |
+| High | top 5% of the period | three to six times as common |
+
+A large move is a 5-day move in the top 2.5% of everything seen up to that day, in oil, gas, energy stocks, volatility or credit. The levels are descriptive: the score uses some of the same prices, and risk rises gradually rather than jumping at a cut-off.
+
+**Attribution** counts only what pushes the score up: SHAP TreeExplainer for the Isolation Forest, and the furthest signal of each block for the z-score, weighted by how much each part adds that day.
 
 ---
 
@@ -41,7 +55,7 @@ Feature attribution covers 75% of the score — the IsolationForest component vi
 
 The anomaly threshold is adaptive, not static. For each time window, the threshold is the 95th percentile of the scores given on earlier days within that window. This means "anomalous" is always defined relative to recent conditions — a day that would be unremarkable in 2008 may be anomalous in a calm 2015 market, and vice versa.
 
-The 5-year window is grounded in geopolitical policy cycles: within 5 years, a US administration changes or renews, a Chinese Five Year Plan completes, and OPEC+ has renegotiated its framework. The world is meaningfully different beyond this horizon.
+The 5-year window is grounded in policy cycles: within 5 years, a US administration changes or renews, a Chinese Five Year Plan completes, and OPEC+ has renegotiated its framework. The world is meaningfully different beyond this horizon.
 
 ---
 
@@ -94,7 +108,7 @@ The risk score has a small edge, except at the strictest setting, where the simp
 | All, overlaps counted once | 22 of 40 | 15 of 40 |
 | Calm periods flagged | 19% | 7% |
 
-The risk score sees more than the oil price does, at the cost of more false alarms. Natural gas is the weak spot: only one of the 19 signals covers it.
+The risk score sees more than the oil price does, at the cost of more false alarms. Natural gas is the weak spot: only one of the 17 signals covers it.
 
 **What the replay changed.** Before it, each day was compared with past scores that had benefited from hindsight, so current risk looked too low. On the 1-year view, 5 of 7 major shocks were flagged within 10 days, against 7 of 7 now. In a sample of 90 calm periods, flags rose from 6% to 30%. These earlier figures come from a one-off comparison and are not reproduced by the script.
 
@@ -114,9 +128,9 @@ python src/evaluate.py   # reproduces the tables above from the stored scores
 | Market calendar | exchange_calendars | NYSE holiday handling |
 | ML | scikit-learn IsolationForest | Trained anomaly detection component |
 | Z-score | pandas rolling | Deterministic statistical deviation signal |
-| Change point | ruptures Pelt RBF | Deterministic regime shift signal |
 | Experiment tracking | MLflow | Params, metrics, model artifacts |
-| Dashboard | Streamlit + Plotly | Primary output layer |
+| Dashboard | Streamlit + Plotly | Current live dashboard |
+| Web app | Next.js, TypeScript | New dashboard in `web/`, reads JSON files written by `src/export_web.py` |
 
 ---
 
@@ -126,38 +140,49 @@ python src/evaluate.py   # reproduces the tables above from the stored scores
 |---|---|---|
 | yfinance | WTI, nat gas, XLE, XOP, OVX, VIX | 2007 |
 | FRED | Brent, fed rate, yield curve, HY spread, DXY, CPI | 1987 |
-| AI-GPR (Iacoviello & Tong, 2026) | Geopolitical risk index, oil-specific sub-index | 1985 |
 
 ---
 
 ## Known limitations and future development
 
 **Current limitations:**
-- Geopolitical risk index (AI-GPR) has a publication lag — missing days are estimated by fading from the last published week toward the 1-year average, so geopolitical events since the last publication are not reflected in the score.
-- Training window starts in 2007, bounded by OVX inception — the 2008 crisis is less well-represented in volatility features than later crises
+- The score reflects disruption across several markets. In a check of 40 large-move episodes since 2009, it flagged all 11 that spread over two or more markets, but only 11 of the 29 in a single market. Natural gas is the most common miss
+- The risk number changes a lot from day to day, so one day is best read together with the last few weeks
+- Unusually low values count as well as high ones, so a very low VIX raises the score slightly
+- Scores from 2008 and 2009 are less reliable, because the model had little history to compare with
+- Training window starts in 2008, bounded by OVX inception — the 2008 crisis is less well-represented in volatility features than later crises
 - Past scores were rebuilt by replaying history with publication delays simulated, but later data revisions could not be undone
-- A regime shift only becomes detectable some weeks after it starts, so change point detection adds little on the first days of a crisis
-- Change point detection has a 25% weight in the anomaly score but cannot be decomposed to individual feature contributions
 - The model is retrained daily on the full window — there is no concept drift detection or model versioning beyond MLflow logging
 
 **Planned improvements:**
-- Find a more timely geopolitical source than AI-GPR that also tracks oil shocks (GDELT did not, see above)
 - Adaptive contamination parameter — currently fixed at 5%, could be estimated from the rolling anomaly rate
-- Full feature attribution — decompose change point contributions alongside IsolationForest and z-score
 - Alert system — email or Slack notification when any anomaly flag is triggered
 - Extended data sources — natural gas storage, tanker tracking data, energy equity options flow
 - REST API — expose daily scores and historical data programmatically for integration with other systems
 
 ---
 
+## What was removed
+
+The first version had 19 signals and three methods. Two parts did not earn their place, so the model was made simpler, not more accurate: both versions flagged 22 of 40 large-move episodes, and calm periods with a flag went from 19% to 18%.
+
+- **Change point detection.** It looked for lasting regime shifts in weekly data, had a 25% weight and added nothing measurable. It also noticed shifts late, while the monitor asks about today.
+- **Geopolitical risk index (AI-GPR).** It is published up to a month late, and large market moves were about as common on its unusual days as on any other.
+
+One signal was also corrected. The Fed rate moves in steps, so its level looked unusual for months after each change, and daily wobbles of 0.01 counted too. Now only a change of at least 0.1 points counts, for one week.
+
+---
+
 ## What I tried and rejected
 
-Each idea was replayed the same way and kept only if it clearly beat the current model. The first three were judged on big oil shocks picked by price moves alone: 20 since 2009, or 18 since 2014 for GDELT, whose daily files start in 2013. Rechecking them on all five markets did not change the decisions.
+These ideas were tested against the earlier 19-signal version, and kept only if they clearly beat it. The first three were judged on big oil shocks picked by price moves alone: 20 since 2009, or 18 since 2014 for GDELT, whose daily files start in 2013. Rechecking them on all five markets did not change the decisions.
 
 - **Counting only bad moves.** Falling volatility or narrowing credit spreads no longer raised the score. It caught the same 15 of 20 shocks, with slightly fewer calm periods flagged (17% against 20%). At equal false alarm rates it was no better.
 - **A faster signal instead of change point detection.** A volatility jump signal also caught 15 of 20. Its small edge was within the range of chance. Dropping the third signal entirely changed almost nothing, so change point detection adds little to detection today.
 - **GDELT conflict news instead of AI-GPR.** GDELT is daily, while AI-GPR arrives up to a month late, and it reacted strongly to Ukraine, Hamas and the Iran strikes. But most oil shocks came without a jump in conflict news: shocks caught fell from 14 to 10 of 18.
 - **Expanding from 19 to 25 signals.** Weekly moves and volatility for gas and energy equities, weekly jumps in VIX and OVX, changes instead of levels for the Fed rate and inflation, and a volatility jump instead of change point detection. Calm periods flagged fell from 17% to 7%, with 21 instead of 22 of 39 disruptions caught (a slightly different set of periods from the table above, because its scores start later). But it reacted later: day 5 instead of day 1 for the 2026 strikes on Iran, and never earlier on any disruption both versions caught. A monitor of today's risk should react on day 1, so it was rejected.
+
+- **Other z-score windows.** 20, 40, 90, 120 and 250 days separated large-move days no better than 60.
 
 These experiments and the five-market check were one-off tests on few events, and their scripts are not part of this repo.
 
@@ -167,7 +192,16 @@ These experiments and the five-market check were one-off tests on few events, an
 
 ```bash
 python src/backfill.py --start 2026-12-10   # replay from a date
-python src/backfill.py                      # full history, several hours of CPU time
+python src/backfill.py                      # full history, about 30 minutes of CPU time
+```
+
+---
+
+## Web app
+
+```bash
+python src/export_web.py    # writes web/data, read-only on S3
+cd web && npm install && npm run dev
 ```
 
 ---
@@ -180,12 +214,6 @@ python -m pytest tests
 ```
 
 Tests use synthetic data and never touch S3. GitHub Actions runs them on every push to `main`.
-
----
-
-## References
-
-Iacoviello, M. and Tong, J. (2026). "The AI-GPR Index: Measuring Geopolitical Risk using Artificial Intelligence." Working Paper, Federal Reserve Board of Governors.
 
 ---
 

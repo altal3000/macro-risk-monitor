@@ -55,9 +55,8 @@ def check_critical(df: pd.DataFrame, is_trading_day: bool) -> list:
         "brent_ret_1d", "brent_ret_5d", "wti_ret_1d", "brent_wti_spread",
         "brent_vol_20d", "ng_ret_1d", "xle_ret_1d", "xle_brent_ratio",
         "ovx_zscore", "vix_zscore", "yield_curve", "yield_curve_chg_20d",
-        "dxy_zscore", "hy_spread", "hy_spread_chg_5d", "fed_rate",
-        "cpi_yoy", "geo_signal", "gpr_oil_zscore",
-        "gpr_is_stale", "gpr_days_stale"
+        "dxy_zscore", "hy_spread", "hy_spread_chg_5d", "fed_rate_chg_5d",
+        "cpi_yoy"
     ]
     missing = [c for c in expected_cols if c not in df.columns]
     if missing:
@@ -88,11 +87,6 @@ def check_critical(df: pd.DataFrame, is_trading_day: bool) -> list:
 # Warning checks
 def check_warnings(df: pd.DataFrame) -> list:
     warnings = []
-
-    # GPR staleness
-    gpr_days_stale = int(df["gpr_days_stale"].iloc[-1])
-    if gpr_days_stale > 10:
-        warnings.append(f"GPR_STALE: {gpr_days_stale} days stale — recent values estimated")
 
     # Null threshold — any feature column > 5% null in last 60 rows
     recent = df.iloc[-60:]
@@ -149,8 +143,6 @@ if __name__ == "__main__":
     for w in warnings:
         logger.warning(f"WARNING: {w}")
 
-    gpr_days = int(df["gpr_days_stale"].iloc[-1])
-    logger.info(f"GPR lag: {gpr_days} days")
     logger.info(f"Quality score: {compute_quality_score(warnings):.2f}")
 
     df = run_gate(df, failures, warnings)

@@ -50,12 +50,7 @@ def write_raw_data(root):
     fred = pd.DataFrame({c: walk(days, 5, 0.1) for c in ["fed_rate", "yield_curve", "dxy", "hy_spread", "brent"]})
     fred["cpi"] = pd.Series(300.0 + np.arange(len(days)) * 0.02, index=days)[days.day == 1]
 
-    gpr_days = days[:-25]
-    gpr = pd.DataFrame({"GPR_AI": rng.normal(100, 30, len(gpr_days)),
-                        "GPR_OIL": rng.normal(100, 30, len(gpr_days)),
-                        "gpr_days_stale": 25, "gpr_is_stale": True}, index=gpr_days)
-
-    for name, df in {"yfinance": prices, "fred": fred, "gpr": gpr}.items():
+    for name, df in {"yfinance": prices, "fred": fred}.items():
         path = root / "raw" / name / f"{today}.parquet"
         path.parent.mkdir(parents=True)
         df.to_parquet(path)
@@ -66,8 +61,8 @@ def write_past_scores(root):
     rng = np.random.default_rng(0)
     days = pd.bdate_range(end=pd.Timestamp(REPLAY_START) - pd.Timedelta(days=1), periods=500)
     con = ts.setup_duckdb()
-    bf.store(con, [{"date": d, "risk_score": rng.random(), "scores_if": 0.0, "scores_z": 0.0, "scores_cp": 0.0,
-                    "top_drivers": pd.Series({"fed_rate": 1.0}), "gpr_is_stale": False} for d in days])
+    bf.store(con, [{"date": d, "risk_score": rng.random(), "scores_if": 0.0, "scores_z": 0.0,
+                    "top_drivers": pd.Series({"fed_rate_chg_5d": 1.0})} for d in days])
     con.close()
     shutil.copy(ts.DB_PATH, root / "macro_risk_monitor.duckdb")
 
@@ -94,7 +89,7 @@ def store(tmp_path_factory):
 def test_recent_features_are_complete_and_not_frozen(store):
     f = pd.read_parquet(store / "features/features_window.parquet").iloc[-30:]
     assert f[ts.ALL_FEATURES].notna().all().all()
-    for col in ["brent_vol_20d", "ovx_zscore", "vix_zscore", "geo_signal"]:
+    for col in ["brent_vol_20d", "ovx_zscore", "vix_zscore"]:
         assert f[col].nunique() > 10, f"{col} looks frozen"
 
 

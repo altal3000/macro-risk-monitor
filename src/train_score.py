@@ -10,8 +10,6 @@ import mlflow
 import mlflow.sklearn
 import shap
 from sklearn.ensemble import IsolationForest
-import ruptures as rpt
-from ruptures.costs import CostRbf
 import exchange_calendars as xcals
 from dotenv import load_dotenv
 
@@ -38,9 +36,8 @@ PRICE_BLOCK  = ["brent_ret_1d","brent_ret_5d","wti_ret_1d","brent_wti_spread",
                 "brent_vol_20d","ng_ret_1d","xle_ret_1d","xle_brent_ratio",
                 "ovx_zscore","vix_zscore"]
 MACRO_BLOCK  = ["yield_curve","yield_curve_chg_20d","dxy_zscore","hy_spread",
-                "hy_spread_chg_5d","fed_rate","cpi_yoy"]
-GEO_BLOCK    = ["geo_signal","gpr_oil_zscore"]
-ALL_FEATURES = PRICE_BLOCK + MACRO_BLOCK + GEO_BLOCK
+                "hy_spread_chg_5d","fed_rate_chg_5d","cpi_yoy"]
+ALL_FEATURES = PRICE_BLOCK + MACRO_BLOCK
 
 ROLLING_WINDOWS = {
     "5y":  1260,
@@ -48,7 +45,6 @@ ROLLING_WINDOWS = {
     "qtr": 63
 }
 ROLLING_PERCENTILE = 0.95
-CHANGEPOINT_HALFLIFE = 20  # trading days for a regime shift to lose half its weight
 
 # --- Load features ---
 def load_features() -> pd.DataFrame:
@@ -105,54 +101,11 @@ def compute_zscore_signal(df: pd.DataFrame, window: int = 60) -> pd.Series:
 
     scores_price = zscores[PRICE_BLOCK].abs().max(axis=1)
     scores_macro = zscores[MACRO_BLOCK].abs().max(axis=1)
-    scores_geo   = zscores[GEO_BLOCK].abs().max(axis=1)
 
-    combined = (scores_price + scores_macro + scores_geo) / 3
+    combined = (scores_price + scores_macro) / 2
     scores_norm = combined.clip(upper=5) / 5
 
     logger.info("Z-score signal computed")
-    return scores_norm
-
-# --- Change point ---
-class FastRbf(CostRbf):
-    """Same cost as ruptures' rbf, with constant-time lookups via a summed-area table."""
-    def fit(self, signal):
-        super().fit(signal)
-        gram = self.gram
-        self.area = np.zeros((len(gram) + 1, len(gram) + 1))
-        self.area[1:, 1:] = gram.cumsum(axis=0).cumsum(axis=1)
-        self.diag = np.r_[0, np.diagonal(gram).cumsum()]
-        return self
-
-    def error(self, start, end):
-        if end - start < self.min_size:
-            raise rpt.exceptions.NotEnoughPoints
-        a = self.area
-        total = a[end, end] - a[start, end] - a[end, start] + a[start, start]
-        return self.diag[end] - self.diag[start] - total / (end - start)
-
-# Share of features with a regime shift, fading over the following weeks
-def compute_changepoint_signal(df: pd.DataFrame, penalty: int = 10) -> pd.Series:
-    scores = pd.Series(0.0, index=df.index)
-    weekly = df[ALL_FEATURES].resample("W").last().dropna()
-
-    for col in ALL_FEATURES:
-        series = weekly[col].values
-        try:
-            algo = rpt.Pelt(custom_cost=FastRbf()).fit(series)
-            breakpoints = algo.predict(pen=penalty)
-            for bp in breakpoints[:-1]:
-                if bp < len(weekly):
-                    # Weeks are labelled by Sunday — use the last trading day of that week
-                    pos = df.index.searchsorted(weekly.index[bp], side="right") - 1
-                    scores.iloc[pos] += 1
-        except Exception:
-            continue
-
-    decay = 0.5 ** (1 / CHANGEPOINT_HALFLIFE)
-    scores = scores.ewm(alpha=1 - decay, adjust=False).mean() / (1 - decay)
-    scores_norm = scores / len(ALL_FEATURES)
-    logger.info("Change point signal computed")
     return scores_norm
 
 # --- Common scale ---
@@ -167,18 +120,15 @@ def to_common_scale(scores: pd.Series) -> pd.Series:
 def ensemble(
     scores_if: pd.Series,
     scores_z: pd.Series,
-    scores_cp: pd.Series,
-    w_if: float = 0.4,
-    w_z: float = 0.35,
-    w_cp: float = 0.25
+    w_if: float = 0.53,
+    w_z: float = 0.47
 ) -> pd.Series:
 
     idx = scores_if.index
     scores_if = to_common_scale(scores_if)
     scores_z  = to_common_scale(scores_z.reindex(idx)).fillna(0)
-    scores_cp = to_common_scale(scores_cp.reindex(idx)).fillna(0)
 
-    risk_score = w_if * scores_if + w_z * scores_z + w_cp * scores_cp
+    risk_score = w_if * scores_if + w_z * scores_z
     logger.info(f"Ensemble: mean={risk_score.mean():.3f}")
     return risk_score
 
@@ -195,30 +145,38 @@ def compute_anomaly_flags(risk_score: pd.Series) -> tuple:
     })
     return flags, thresholds
 
-# --- SHAP + z-score attribution for the last day ---
-def compute_drivers(iso: IsolationForest, df: pd.DataFrame, features: list) -> pd.Series:
-    shap_values = np.abs(shap.TreeExplainer(iso).shap_values(df[features].iloc[[-1]].values))[0]
-    shap_norm = pd.Series(shap_values / shap_values.sum(), index=features) * 0.4
+# --- What pushes the last day's score up ---
+# Only upward pushes count, split the way the score uses each signal. The weights add up to 1
+def compute_drivers(iso: IsolationForest, df: pd.DataFrame, features: list,
+                    scores_if: pd.Series, scores_z: pd.Series) -> pd.Series:
+    # Forest: SHAP explains the path length, and a shorter path means a more unusual day
+    shap_values = shap.TreeExplainer(iso).shap_values(df[features].iloc[[-1]].values)[0]
+    forest = pd.Series(-shap_values, index=features).clip(lower=0).reindex(ALL_FEATURES, fill_value=0.0)
 
-    recent = df[features].iloc[-60:]
-    z_abs = ((recent.iloc[-1] - recent.mean()) / recent.std().clip(lower=1e-6)).abs()
-    z_norm = (z_abs / z_abs.sum()).fillna(0) * 0.35
-    return shap_norm + z_norm
+    # Z-score: only the furthest signal of each block enters the score
+    recent = df[ALL_FEATURES].iloc[-60:]
+    z_abs  = ((recent.iloc[-1] - recent.mean()) / recent.std().clip(lower=1e-6)).abs()
+    zscore = pd.Series(0.0, index=ALL_FEATURES)
+    for block in (PRICE_BLOCK, MACRO_BLOCK):
+        zscore[z_abs[block].idxmax()] = z_abs[block].max()
+
+    # Each part counts as much as it adds to today's score
+    push = 0.53 * to_common_scale(scores_if).iloc[-1] * forest / max(forest.sum(), 1e-12) \
+         + 0.47 * to_common_scale(scores_z).iloc[-1] * zscore / max(zscore.sum(), 1e-12)
+    return push / push.sum() if push.sum() > 0 else push
 
 # --- Score the last day of df, using nothing after it ---
 def score_last_day(df: pd.DataFrame, n_jobs: int = -1) -> dict:
     features       = reduce_features(df)
     iso, scores_if = fit_isolation_forest(df, features, n_jobs)
     scores_z       = compute_zscore_signal(df)
-    scores_cp      = compute_changepoint_signal(df)
-    risk_score     = ensemble(scores_if, scores_z, scores_cp)
+    risk_score     = ensemble(scores_if, scores_z)
     return {
         "date":        df.index[-1],
         "risk_score":  float(risk_score.iloc[-1]),
         "scores_if":   float(scores_if.iloc[-1]),
         "scores_z":    float(scores_z.iloc[-1]),
-        "scores_cp":   float(scores_cp.iloc[-1]),
-        "top_drivers": compute_drivers(iso, df, features),
+        "top_drivers": compute_drivers(iso, df, features, scores_if, scores_z),
         "features":    features,
     }
 
@@ -239,11 +197,9 @@ def setup_duckdb() -> duckdb.DuckDBPyConnection:
             threshold_qtr       FLOAT,
             scores_if           FLOAT,
             scores_z            FLOAT,
-            scores_cp           FLOAT,
             top_drivers         VARCHAR,
             top_driver_values   VARCHAR,
             data_quality_flags  VARCHAR,
-            gpr_is_stale        BOOLEAN,
             model_version       VARCHAR
         )
     """)
@@ -272,15 +228,15 @@ def with_past_scores(con: duckdb.DuckDBPyConnection, scores: pd.Series) -> pd.Se
 
 # --- Write record ---
 def write_record(con: duckdb.DuckDBPyConnection, result: dict, flags: pd.Series, thresholds: pd.Series,
-                 quality_flags: str, gpr_is_stale: bool, model_version: str) -> None:
-    drivers = result["top_drivers"].sort_values(ascending=False).head(5)
+                 quality_flags: str, model_version: str) -> None:
+    drivers = result["top_drivers"].sort_values(ascending=False)
     con.execute("""
         INSERT OR REPLACE INTO risk_scores (
             date, risk_score, anomaly_static, anomaly_5y, anomaly_1y, anomaly_qtr,
             threshold_static, threshold_5y, threshold_1y, threshold_qtr,
-            scores_if, scores_z, scores_cp, top_drivers, top_driver_values,
-            data_quality_flags, gpr_is_stale, model_version
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            scores_if, scores_z, top_drivers, top_driver_values,
+            data_quality_flags, model_version
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     """, [
         result["date"].strftime("%Y-%m-%d"),
         result["risk_score"],
@@ -288,11 +244,9 @@ def write_record(con: duckdb.DuckDBPyConnection, result: dict, flags: pd.Series,
         *[float(thresholds[f"threshold_{w}"]) for w in ("static", "5y", "1y", "qtr")],
         result["scores_if"],
         result["scores_z"],
-        result["scores_cp"],
-        str(drivers.index.tolist()),
+        str(drivers.index[:5].tolist()),
         str({k: float(v) for k, v in drivers.items()}),
         quality_flags,
-        bool(gpr_is_stale),
         model_version,
     ])
 
@@ -332,7 +286,6 @@ if __name__ == "__main__":
         write_record(
             con, result, flags.iloc[-1], thresholds.iloc[-1],
             quality_flags=df_full["data_quality_flags"].iloc[-1],
-            gpr_is_stale=df_full["gpr_is_stale"].iloc[-1],
             model_version=mlflow.active_run().info.run_id,
         )
         con.close()

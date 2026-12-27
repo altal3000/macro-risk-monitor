@@ -65,7 +65,11 @@ def compute_macro_features(df_fred: pd.DataFrame) -> pd.DataFrame:
     f["yield_curve_chg_20d"] = df_fred["yield_curve"].diff(20)
     f["hy_spread"]           = df_fred["hy_spread"]
     f["hy_spread_chg_5d"]    = df_fred["hy_spread"].diff(5)
-    f["fed_rate"]            = df_fred["fed_rate"]
+
+    # A rate change counts for a week. The level moves in steps, so it would look unusual for months after each one,
+    # and the daily rate wobbles by 0.01, which is not a change
+    fed_change = df_fred["fed_rate"].ffill().diff(7).fillna(0)
+    f["fed_rate_chg_5d"]     = fed_change.where(fed_change.abs() >= 0.1, 0.0)
 
     cpi_monthly = df_fred["cpi"].dropna().pct_change(12) * 100
     f["cpi_yoy"] = cpi_monthly.reindex(df_fred.index).ffill()
@@ -77,52 +81,18 @@ def compute_macro_features(df_fred: pd.DataFrame) -> pd.DataFrame:
     logger.info(f"Macro features: {f.shape}")
     return f
 
-# --- Fill the publication lag ---
-# Fade from the last week's average toward the 1-year average as the data ages.
-# Backtested on 2008-2026: beats both a flat last value and an OVX-based proxy.
-def extend_past_publication(series: pd.Series, end: pd.Timestamp) -> pd.Series:
-    last = series.last_valid_index()
-    missing = pd.date_range(last + pd.Timedelta(days=1), end, freq="D")
-    if missing.empty:
-        return series
-    published = series.loc[:last]
-    weight = 0.95 ** np.arange(1, len(missing) + 1)
-    estimate = weight * published.iloc[-7:].mean() + (1 - weight) * published.iloc[-365:].mean()
-    return pd.concat([published, pd.Series(estimate, index=missing)])
-
-# --- Compute geopolitical features ---
-def compute_geo_features(df_gpr: pd.DataFrame, end: pd.Timestamp) -> tuple:
-    days_stale = int(df_gpr["gpr_days_stale"].iloc[-1])
-    is_stale   = bool(df_gpr["gpr_is_stale"].iloc[-1])
-
-    gpr_oil    = df_gpr["GPR_OIL"]
-    oil_zscore = (gpr_oil - gpr_oil.rolling(60).mean()) / gpr_oil.rolling(60).std()
-
-    f = pd.DataFrame({
-        "geo_signal":     extend_past_publication(df_gpr["GPR_AI"], end),
-        "gpr_oil_zscore": extend_past_publication(oil_zscore, end),
-    })
-
-    logger.info(f"Geo features: {f.shape}")
-    return f, days_stale, is_stale
-
 # --- Align all features ---
 def align_features(
     price_f: pd.DataFrame,
-    macro_f: pd.DataFrame,
-    geo_f: pd.DataFrame,
-    days_stale: int,
-    is_stale: bool
+    macro_f: pd.DataFrame
 ) -> pd.DataFrame:
-    combined = pd.concat([price_f, macro_f, geo_f], axis=1, sort=True)
+    combined = pd.concat([price_f, macro_f], axis=1, sort=True)
     combined = combined.sort_index()
     combined = combined.ffill()
     combined = combined[combined.index >= "2007-01-01"]
     combined["is_trading_day"]     = True
     combined["data_quality_score"] = 1.0
     combined["data_quality_flags"] = ""
-    combined["gpr_is_stale"]       = is_stale
-    combined["gpr_days_stale"]     = days_stale
     logger.info(f"Aligned features: {combined.shape}")
     return combined
 
@@ -144,7 +114,6 @@ if __name__ == "__main__":
 
     df_yf   = read_from_s3("yfinance")
     df_fred = read_from_s3("fred")
-    df_gpr  = read_from_s3("gpr")
 
     # If FRED or prices failed — preserve existing features and exit cleanly
     if df_fred.empty or len(df_yf) < MIN_PRICE_ROWS:
@@ -162,9 +131,8 @@ if __name__ == "__main__":
 
     price_f = compute_price_features(df_yf, df_fred)
     macro_f = compute_macro_features(df_fred)
-    geo_f, days_stale, is_stale = compute_geo_features(df_gpr, price_f.index.max())
 
-    features = align_features(price_f, macro_f, geo_f, days_stale, is_stale)
+    features = align_features(price_f, macro_f)
 
     # Merge with existing — recomputed values win, existing fills what sources no longer provide
     existing = load_existing_features()

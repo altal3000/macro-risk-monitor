@@ -91,27 +91,6 @@ def fetch_fred() -> pd.DataFrame:
                 time.sleep(5)
     return pd.DataFrame()
 
-# Fetch GPR data
-GPR_URL = "https://www.matteoiacoviello.com/ai_gpr_files/ai_gpr_data_daily.csv"
-
-def fetch_gpr() -> pd.DataFrame:
-    logger.info("Fetching AI-GPR data...")
-    try:
-        df = pd.read_csv(GPR_URL)
-        df = df.rename(columns={"Date": "date"})
-        df["date"] = pd.to_datetime(df["date"])
-        df = df.set_index("date")
-        
-        days_stale = (pd.Timestamp.today() - df.index.max()).days
-        df["gpr_days_stale"] = days_stale
-        df["gpr_is_stale"] = days_stale > 10
-        
-        logger.info(f"GPR: {len(df)} rows fetched, {days_stale} days stale")
-        return df
-    except Exception as e:
-        logger.warning(f"GPR fetch failed: {e}")
-        return pd.DataFrame()
-
 # --- Ingest data ---
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
@@ -127,8 +106,5 @@ if __name__ == "__main__":
 
     df_fred = fetch_fred()
     save_to_s3(df_fred, "fred")
-
-    df_gpr = fetch_gpr()
-    save_to_s3(df_gpr, "gpr")
 
     logger.info("Ingest complete")

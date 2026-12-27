@@ -6,25 +6,6 @@ import pytest
 import train_score as ts
 
 
-@pytest.fixture
-def shifted_features():
-    """Noise with a clear regime shift in every feature halfway through."""
-    idx = pd.bdate_range("2022-01-03", periods=600)
-    rng = np.random.default_rng(0)
-    df = pd.DataFrame(rng.normal(0, 0.1, (600, len(ts.ALL_FEATURES))), index=idx, columns=ts.ALL_FEATURES)
-    df.iloc[300:] += 5
-    return df
-
-
-def test_regime_shift_reaches_trading_days_and_fades(shifted_features):
-    cp = ts.compute_changepoint_signal(shifted_features)
-    peak = cp.argmax()
-    assert cp.index.equals(shifted_features.index)
-    assert abs(peak - 300) <= 5
-    assert cp.iloc[peak] == pytest.approx(1.0)
-    assert cp.iloc[peak + ts.CHANGEPOINT_HALFLIFE] == pytest.approx(0.5)
-
-
 def test_common_scale():
     out = ts.to_common_scale(pd.Series([10.0, 20.0, 40.0]))
     assert out.min() == 0
@@ -34,8 +15,8 @@ def test_common_scale():
 
 def test_ensemble_ignores_raw_signal_size():
     rng = np.random.default_rng(1)
-    a, b, c = (pd.Series(rng.random(500)) for _ in range(3))
-    pd.testing.assert_series_equal(ts.ensemble(a, b, c), ts.ensemble(a * 100, b, c / 50))
+    a, b = (pd.Series(rng.random(500)) for _ in range(2))
+    pd.testing.assert_series_equal(ts.ensemble(a, b), ts.ensemble(a * 100, b / 50))
 
 
 def test_only_completed_trading_days_are_scored(monkeypatch):

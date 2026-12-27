@@ -1,6 +1,5 @@
 import numpy as np
 import pandas as pd
-import pytest
 
 import feature_eng as fe
 
@@ -29,21 +28,12 @@ def test_negative_oil_price_gives_a_large_but_sane_return():
     assert -6 < f["wti_ret_1d"].iloc[150] < -2
 
 
-def test_lag_estimate_fades_from_last_week_to_one_year_average():
-    idx = pd.date_range("2024-01-01", periods=500)
-    s = pd.Series(100.0, index=idx)
-    s.iloc[-7:] = 200.0
-    end = idx[-1] + pd.Timedelta(days=300)
-    out = fe.extend_past_publication(s, end)
-    year_avg = s.iloc[-365:].mean()
-
-    pd.testing.assert_series_equal(out.loc[:idx[-1]], s, check_freq=False)
-    assert out.index[-1] == end
-    assert out.iloc[500] == pytest.approx(0.95 * 200 + 0.05 * year_avg)
-    assert out.iloc[-1] == pytest.approx(year_avg, abs=0.01)
-    assert out.iloc[500:].is_monotonic_decreasing
-
-
-def test_published_data_is_left_alone():
-    s = pd.Series([1.0, 2.0, 3.0], index=pd.date_range("2025-01-01", periods=3))
-    assert fe.extend_past_publication(s, s.index[-1]).equals(s)
+def test_rate_change_counts_for_a_week_and_daily_noise_does_not():
+    days = pd.date_range("2025-01-01", periods=200)
+    fred = pd.DataFrame({c: 1.0 for c in ["yield_curve", "hy_spread", "cpi", "dxy"]}, index=days)
+    fred["fed_rate"] = 3.63
+    fred.iloc[50:55, fred.columns.get_loc("fed_rate")] = 3.62
+    fred.iloc[100:, fred.columns.get_loc("fed_rate")] = 3.88
+    change = fe.compute_macro_features(fred)["fed_rate_chg_5d"]
+    assert list(change.index[change != 0]) == list(days[100:107])
+    assert np.isclose(change.iloc[100], 0.25)
