@@ -68,14 +68,14 @@ The 5-year window is grounded in policy cycles: within 5 years, a US administrat
 | Event | Impact on oil | Brent move | 1-year view | Quarter view |
 |---|---|---|---|---|
 | 2026 US-Israel strikes on Iran | Major | 42% | day 1 | day 1 |
-| 2022 Russia-Ukraine invasion | Major | 32% | day 4 | day 7 |
+| 2022 Russia-Ukraine invasion | Major | 32% | day 4 | day 5 |
 | 2020 COVID crash | Major | 29% | day 1 | day 1 |
 | 2021 Omicron | Major | 19% | day 1 | day 1 |
 | 2025 Tariff shock | Major | 19% | day 1 | day 1 |
 | 2019 Abqaiq drone attack | Major | 15% | day 1 | day 1 |
 | 2011 Arab Spring (Libya) | Major | 13% | day 1 | day 1 |
 | 2010 Flash Crash | Medium | 12% | day 1 | day 1 |
-| 2023 SVB collapse | Medium | 12% | day 2 | day 1 |
+| 2023 SVB collapse | Medium | 12% | day 3 | day 1 |
 | 2008 Lehman collapse | Medium | 9% | — | day 1 |
 | 2023 Hamas attack | Minor | 9% | day 1 | day 1 |
 | 2011 US debt downgrade | Minor | 5% | day 1 | day 1 |
@@ -83,15 +83,15 @@ The 5-year window is grounded in policy cycles: within 5 years, a US administrat
 
 Major means the 10-day oil move was in the top 10% since 2007, medium the top 25%. The 2008 event falls before the 1-year view has enough history.
 
-**False alarms.** Of 334 calm 10-day periods, 23% crossed the 1-year threshold and 43% the quarter one. The thresholds mark the top 5% of days by design, so a crossing means unusual conditions, not necessarily a crisis.
+**False alarms.** Of 334 calm 10-day periods, 23% crossed the 1-year threshold and 38% the quarter one. The thresholds mark the top 5% of days by design, so a crossing means unusual conditions, not necessarily a crisis.
 
 **Against a simple rule.** Compared with only watching the weekly WTI move, at the same share of calm periods flagged:
 
 | Calm periods flagged | Risk score: major / other crises | Weekly WTI move: major / other crises |
 |---|---|---|
 | 5% | 4 of 7 / 3 of 6 | 6 of 7 / 1 of 6 |
-| 10% | 7 of 7 / 4 of 6 | 6 of 7 / 3 of 6 |
-| 20% | 7 of 7 / 4 of 6 | 6 of 7 / 3 of 6 |
+| 10% | 6 of 7 / 4 of 6 | 6 of 7 / 3 of 6 |
+| 20% | 7 of 7 / 5 of 6 | 6 of 7 / 3 of 6 |
 | 30% | 7 of 7 / 5 of 6 | 6 of 7 / 3 of 6 |
 
 The risk score has a small edge, except at the strictest setting, where the simple rule catches more major shocks. With 13 events, these differences are indicative only.
@@ -102,11 +102,11 @@ The risk score has a small edge, except at the strictest setting, where the simp
 |---|---|---|
 | Oil | 15 of 20 | 18 of 20 |
 | Volatility (VIX, OVX) | 27 of 40 | 18 of 40 |
-| Energy equities | 12 of 18 | 11 of 18 |
+| Energy equities | 13 of 18 | 11 of 18 |
 | Credit | 8 of 10 | 8 of 10 |
-| Natural gas | 8 of 30 | 7 of 30 |
-| All, overlaps counted once | 22 of 40 | 15 of 40 |
-| Calm periods flagged | 19% | 7% |
+| Natural gas | 11 of 30 | 7 of 30 |
+| All, overlaps counted once | 24 of 40 | 15 of 40 |
+| Calm periods flagged | 20% | 7% |
 
 The risk score sees more than the oil price does, at the cost of more false alarms. Natural gas is the weak spot: only one of the 17 signals covers it.
 
@@ -146,7 +146,7 @@ python src/evaluate.py   # reproduces the tables above from the stored scores
 ## Known limitations and future development
 
 **Current limitations:**
-- The score reflects disruption across several markets. In a check of 40 large-move episodes since 2009, it flagged all 11 that spread over two or more markets, but only 11 of the 29 in a single market. Natural gas is the most common miss
+- The score reflects disruption across several markets. In a check of 40 large-move episodes since 2009, it flagged all 11 that spread over two or more markets, but only 13 of the 29 in a single market. Natural gas is the most common miss
 - The risk number changes a lot from day to day, so one day is best read together with the last few weeks
 - Unusually low values count as well as high ones, so a very low VIX raises the score slightly
 - Scores from 2008 and 2009 are less reliable, because the model had little history to compare with
@@ -164,7 +164,7 @@ python src/evaluate.py   # reproduces the tables above from the stored scores
 
 ## What was removed
 
-The first version had 19 signals and three methods. Two parts did not earn their place, so the model was made simpler, not more accurate: both versions flagged 22 of 40 large-move episodes, and calm periods with a flag went from 19% to 18%.
+The first version had 19 signals and three methods. Two parts did not earn their place, so the model was made simpler. It works about as well as before: 24 of 40 large-move episodes flagged instead of 22, and 20% of calm periods instead of 19%. These figures include the rate correction below.
 
 - **Change point detection.** It looked for lasting regime shifts in weekly data, had a 25% weight and added nothing measurable. It also noticed shifts late, while the monitor asks about today.
 - **Geopolitical risk index (AI-GPR).** It is published up to a month late, and large market moves were about as common on its unusual days as on any other.
