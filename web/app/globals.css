@@ -16,8 +16,9 @@
   --calm: #00a870;
   --elevated: #f2b134;
   --high: #e5484d;
-  --area-calm: var(--calm);
-  --area-normal: #5a5a5a;
+  /* Quiet days step back, so the stressed ones stand out */
+  --area-calm: #17664b;
+  --area-normal: #383838;
   --area-elevated: var(--elevated);
   --area-high: var(--high);
   --area-none: #2e2e2e;
@@ -88,6 +89,8 @@ main > * { min-width: 0; }
 
 /* Details over the dashboard */
 .panel { width: min(680px, calc(100vw - 32px)); max-height: calc(100dvh / var(--zoom, 1) - 48px); padding: 0; overflow: hidden; color: var(--foreground); background: var(--card); border: 1px solid #ffffff30; border-radius: 14px; }
+/* The bands behind the line are faint, so they need the brighter colours */
+.panel { --area-calm: var(--calm); --area-normal: #5a5a5a; }
 .panel::backdrop { background: #000000a6; }
 /* The frame and title stay in place, only the body scrolls */
 .panel[open] { display: flex; flex-direction: column; }
