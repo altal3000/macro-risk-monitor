@@ -21,7 +21,7 @@ AREAS = {
     "Oil":           ["brent_ret_1d", "brent_ret_5d", "wti_ret_1d", "brent_wti_spread", "brent_vol_20d"],
     "Gas":           ["ng_ret_1d"],
     "Energy stocks": ["xle_ret_1d", "xle_brent_ratio"],
-    "Market fear":   ["vix_zscore", "ovx_zscore"],
+    "Volatility":    ["vix_zscore", "ovx_zscore"],
     "Economy":       ts.MACRO_BLOCK,
 }
 
@@ -35,8 +35,8 @@ SIGNAL_NAMES = {
     "ng_ret_1d":           "Natural gas daily move",
     "xle_ret_1d":          "Energy stocks daily move",
     "xle_brent_ratio":     "Energy stocks compared with oil",
-    "ovx_zscore":          "Oil fear index (OVX)",
-    "vix_zscore":          "Market fear index (VIX)",
+    "ovx_zscore":          "Oil volatility index (OVX)",
+    "vix_zscore":          "Volatility index (VIX)",
     "yield_curve":         "Yield curve",
     "yield_curve_chg_20d": "Yield curve monthly change",
     "dxy_zscore":          "US dollar",

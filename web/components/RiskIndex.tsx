@@ -73,7 +73,7 @@ export default function RiskIndex({ index, score, scores, dates, signalCount }: 
           <ol className="steps">
             <li>
               <h3>Look at {signalCount} signals</h3>
-              <p>After each trading day: oil, gas, energy stocks, market fear and the economy.</p>
+              <p>After each trading day: oil, gas, energy stocks, volatility and the economy.</p>
             </li>
             <li>
               <h3>Score the day: {score.toFixed(2)}</h3>

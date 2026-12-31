@@ -72,7 +72,7 @@ def test_export_matches_the_stored_score(history):
     assert hist["ordinary"][-1] == round(scores["risk_score"].median(), 2) and hist["ordinary"][0] is None
     assert hist["score"][-1] == today["score"] and len(hist["dates"]) == 300
     assert hist["anomalies"] == [{"date": hist["dates"][-1], "score": 2.0,
-                                  "drivers": [["Natural gas daily move", 40], ["Market fear index (VIX)", 20]]}]
+                                  "drivers": [["Natural gas daily move", 40], ["Volatility index (VIX)", 20]]}]
     gas = today["details"]["Gas"][0]
     assert gas["name"] == "Natural gas daily move" and len(gas["recent"]) == 63
     assert gas["value"] == f"{df['ng_ret_1d'].iloc[-1]:+.1%}"
