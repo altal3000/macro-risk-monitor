@@ -126,6 +126,25 @@ The risk score sees more than the oil price does, at the cost of more false alar
 python src/evaluate.py   # reproduces the tables above from the stored scores
 ```
 
+### What it adds over VIX and oil
+
+How many events each one catches on its own, when all three flag the same 10% of calm periods:
+
+| Event | Risk score | VIX | Weekly WTI move |
+|---|---|---|---|
+| Known crises since 2010 | 10 of 12 | 6 of 12 | 9 of 12 |
+| Large weekly moves in credit | 3 of 5 | 2 of 5 | 3 of 5 |
+| Large weekly moves in energy equities | 9 of 21 | 12 of 21 | 9 of 21 |
+| Large weekly moves in natural gas | 4 of 47 | 10 of 47 | 8 of 47 |
+
+The score catches more known crises than VIX, but only one more than the oil price. On ordinary large moves it is no better than the weekly oil move, and VIX does better on energy equities and gas.
+
+On 117 of its 247 high days (top 5% of the past year), neither VIX nor oil was at its own high level. The next 10 days were 1% to 9% rougher than after other quiet days, which is within chance, and a large move followed 32% of them against 28%. So the score describes how unusual today is and which signals make it so, not what comes next.
+
+```bash
+python src/compare_simple.py   # reproduces this comparison
+```
+
 ---
 
 ## Stack
