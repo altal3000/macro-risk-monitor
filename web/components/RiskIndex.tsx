@@ -81,7 +81,7 @@ export default function RiskIndex({ index, score, scores, dates, signalCount }: 
             </li>
             <li>
               <h3>Compare it with {phrase}: {value} out of 100</h3>
-              <p>{extreme === "lowest" ? `This is ${place}, so no day had a lower score.` : `${value}% of ${phrase} had a lower score. These are the white bars.`}</p>
+              <p>{extreme === "lowest" ? `This is ${place}, so no day had a lower score.` : `${value}% of ${phrase} had a lower score. These are the bars left of today.`}</p>
               <ScoreSpread scores={periodScores} today={score} color="var(--mark)" />
             </li>
           </ol>

@@ -1,27 +1,64 @@
 :root {
   /* The overview, history and anomaly log end at the same line, and stop growing on tall screens */
   --screen: min(100dvh, 770px);
-  color-scheme: dark;
-  --background: #0a0a0a;
-  --card: #151515;
-  --raised: #262626;
-  --foreground: #fafafa;
-  --dim: #a1a1a1;
-  --border: #ffffff1a;
-  --grid: #262626;
-  --mark: #e5e5e5;
-  --bar: #8a8a8a;
-  --faint: #8a8a8a;
+  color-scheme: light dark;
+  --background: #f4f4f4;
+  --card: #ffffff;
+  --raised: #e6e6e6;
+  --foreground: #171717;
+  --dim: #636363;
+  --border: #0000001a;
+  --grid: #e4e4e4;
+  --mark: #2b2b2b;
+  --bar: #7a7a7a;
+  --faint: #808080;
   /* Colour is used for risk only */
-  --calm: #00a870;
-  --elevated: #f2b134;
-  --high: #e5484d;
+  --calm: #0a7d55;
+  --elevated: #946000;
+  --high: #cc2f35;
   /* Quiet days step back, so the stressed ones stand out */
-  --area-calm: #17664b;
-  --area-normal: #383838;
-  --area-elevated: var(--elevated);
+  --area-calm: #a5d1be;
+  --area-normal: #d2d2d2;
+  --area-elevated: #eba91f;
   --area-high: var(--high);
-  --area-none: #2e2e2e;
+  --area-none: #ececec;
+  /* Panels have faint bands behind the line, so they need stronger colours */
+  --panel-normal: #a0a0a0;
+  --outline: #00000030;
+  --control: #00000040;
+  --active: #00000070;
+  --backdrop: #00000066;
+  --tip: #ffffff;
+  --shadow: #00000018;
+}
+/* Follows the device theme */
+@media (prefers-color-scheme: dark) {
+  :root {
+    --background: #0a0a0a;
+    --card: #151515;
+    --raised: #262626;
+    --foreground: #fafafa;
+    --dim: #a1a1a1;
+    --border: #ffffff1a;
+    --grid: #262626;
+    --mark: #e5e5e5;
+    --bar: #8a8a8a;
+    --faint: #8a8a8a;
+    --calm: #00a870;
+    --elevated: #f2b134;
+    --high: #e5484d;
+    --area-calm: #17664b;
+    --area-normal: #383838;
+    --area-elevated: var(--elevated);
+    --area-none: #2e2e2e;
+    --panel-normal: #5a5a5a;
+    --outline: #ffffff30;
+    --control: #ffffff40;
+    --active: #ffffff70;
+    --backdrop: #000000a6;
+    --tip: #1c1c1c;
+    --shadow: transparent;
+  }
 }
 
 * { box-sizing: border-box; }
@@ -82,16 +119,15 @@ main > * { min-width: 0; }
 .link:hover { color: var(--foreground); text-decoration: underline; text-underline-offset: 3px; }
 .areas { display: grid; grid-template-columns: repeat(5, 1fr); gap: 12px; }
 .areas .card { display: block; width: 100%; padding: 16px; font: inherit; color: inherit; text-align: left; cursor: pointer; }
-.areas .card:hover { border-color: #ffffff50; }
+.areas .card:hover { border-color: var(--control); }
 .areas b { display: block; margin-top: 8px; font-size: 28px; font-weight: 600; line-height: 1.2; letter-spacing: -.02em; }
 .areas span { color: var(--dim); font-size: 14px; }
 .areas svg { display: block; width: 100%; height: 40px; margin-top: 16px; }
 
 /* Details over the dashboard */
-.panel { width: min(680px, calc(100vw - 32px)); max-height: calc(100dvh / var(--zoom, 1) - 48px); padding: 0; overflow: hidden; color: var(--foreground); background: var(--card); border: 1px solid #ffffff30; border-radius: 14px; }
-/* The bands behind the line are faint, so they need the brighter colours */
-.panel { --area-calm: var(--calm); --area-normal: #5a5a5a; }
-.panel::backdrop { background: #000000a6; }
+.panel { width: min(680px, calc(100vw - 32px)); max-height: calc(100dvh / var(--zoom, 1) - 48px); padding: 0; overflow: hidden; color: var(--foreground); background: var(--card); border: 1px solid var(--outline); border-radius: 14px; }
+.panel { --area-calm: var(--calm); --area-normal: var(--panel-normal); }
+.panel::backdrop { background: var(--backdrop); }
 /* The frame and title stay in place, only the body scrolls */
 .panel[open] { display: flex; flex-direction: column; }
 .content { display: flex; flex-direction: column; min-height: 0; }
@@ -130,11 +166,11 @@ main > * { min-width: 0; }
 .heading { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 18px; }
 .heading .note { margin-bottom: 0; }
 .buttons { display: flex; gap: 8px; }
-.buttons button { padding: 5px 12px; font: inherit; font-size: 14px; color: var(--foreground); background: none; border: 1px solid #ffffff40; border-radius: 9px; cursor: pointer; }
+.buttons button { padding: 5px 12px; font: inherit; font-size: 14px; color: var(--foreground); background: none; border: 1px solid var(--control); border-radius: 9px; cursor: pointer; }
 .buttons button:hover, .buttons button[aria-pressed="true"] { background: var(--raised); }
-.buttons button[aria-pressed="true"] { border-color: #ffffff70; }
+.buttons button[aria-pressed="true"] { border-color: var(--active); }
 .filters { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; color: var(--dim); font-size: 14px; }
-.filters input { padding: 4px 8px; font: inherit; color: var(--foreground); background: var(--background); border: 1px solid #ffffff40; border-radius: 8px; }
+.filters input { padding: 4px 8px; font: inherit; color: var(--foreground); background: var(--background); border: 1px solid var(--control); border-radius: 8px; }
 .filters button { padding: 4px 10px; font: inherit; color: var(--foreground); background: var(--raised); border: 0; border-radius: 8px; cursor: pointer; }
 /* The card fills the screen, so only the rows scroll and the column names stay in place */
 .fill { display: flex; flex-direction: column; height: calc(var(--screen) - 104px); min-height: 380px; }
@@ -157,7 +193,7 @@ main > * { min-width: 0; }
 .legend i { display: inline-block; width: 12px; height: 12px; margin-right: 7px; border-radius: 3px; vertical-align: -1px; }
 .legend .stroke { height: 2px; vertical-align: 4px; }
 .legend .dot { width: 8px; height: 8px; border-radius: 50%; vertical-align: 1px; }
-.tip { position: absolute; top: 8px; z-index: 1; min-width: 170px; padding: 9px 12px; font-size: 13px; background: #1c1c1c; border: 1px solid #ffffff30; border-radius: 9px; pointer-events: none; }
+.tip { position: absolute; top: 8px; z-index: 1; min-width: 170px; padding: 9px 12px; font-size: 13px; background: var(--tip); box-shadow: 0 4px 14px var(--shadow); border: 1px solid var(--outline); border-radius: 9px; pointer-events: none; }
 .tip div { display: flex; justify-content: space-between; gap: 12px; }
 .tip span { color: var(--dim); white-space: nowrap; }
 .tip b { font-weight: 600; white-space: nowrap; }
