@@ -1,6 +1,6 @@
 # Macro Risk Monitor
 
-Daily anomaly detection for energy markets. Monitors 17 signals across oil and gas prices, equity markets and macroeconomic indicators to detect unusual market conditions as they emerge.
+Shows how unusual today is for energy markets compared with the past. Every trading day it scores 17 signals across oil, gas, energy stocks, market volatility and the economy, and sums them up in one number from 0 to 100. It also shows which signals and areas are furthest from their usual level. It describes the current day and doesn't forecast.
 
 **[Live Dashboard →](https://macro-risk-monitor.vercel.app)**
 
